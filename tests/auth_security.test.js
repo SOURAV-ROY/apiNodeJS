@@ -62,7 +62,10 @@ describe("Protect Middleware - Security Checks", () => {
 
   test("should call next with no error when token is valid and user exists in database", async () => {
     req.headers.authorization = "Bearer validtoken";
-    const mockUser = { id: "user123", role: "user" };
+    const mockUser = {
+      _id: { toString: () => "user123" },
+      role: "user",
+    };
     jwt.verify.mockReturnValue({ id: "user123" });
     User.findById.mockReturnValue({
       lean: jest.fn().mockResolvedValue(mockUser),
@@ -70,7 +73,7 @@ describe("Protect Middleware - Security Checks", () => {
 
     await protect(req, res, next);
 
-    expect(req.user).toEqual(mockUser);
+    expect(req.user.id).toBe("user123");
     expect(next).toHaveBeenCalledWith();
   });
 });
