@@ -16,8 +16,8 @@
 **Learning:** Request body schemas with `.unknown(true)` pass extra properties directly to controller functions. When calling `findByIdAndUpdate(id, req.body)`, any unstripped relation or identity properties in `req.body` overwrite existing schema attributes.
 **Prevention:** In update controller functions, explicitly delete immutable relational fields (`delete req.body.user; delete req.body.bootcamp;`) prior to invoking database update methods like `findByIdAndUpdate`.
 
-## 2026-09-18 - Unhandled Geocoder Null Result DoS
+## 2026-11-12 - Geocoder Result Null Checking & Denial of Service (DoS) Prevention
 
-**Vulnerability:** In `controllers/bootcampsController.js`, `getBootcampsInRadius` called `geocoder.geocode(zipcode)` without checking whether a valid location result array was returned. Supplying an unresolvable or invalid zipcode caused `geocoder.geocode` to return an empty array `[]` or `null`, resulting in an unhandled `TypeError` when reading `loc[0].latitude` and leading to potential Denial of Service (DoS).
-**Learning:** External service calls (geocoding, external APIs) can return empty results or null objects for unexpected user input. Controllers must validate array presence and length before dereferencing array elements.
-**Prevention:** Always check `if (!loc || !loc.length)` after geocoding calls and return a 404 `ErrorResponse` if no result is found.
+**Vulnerability:** In `getBootcampsInRadius`, `geocoder.geocode(zipcode)` return values were accessed immediately via `loc[0].latitude` without validating that results were returned. When querying an invalid zipcode, nonexistent address, or when the upstream geocoding provider returned zero results, `loc[0]` was `undefined`, throwing an unhandled `TypeError` that crashed request handling (DoS).
+**Learning:** External API services and geocoders frequently return empty arrays or null values on invalid queries or rate limit hits. Assuming array elements exist causes unexpected unhandled exceptions.
+**Prevention:** Always validate external service array outputs with `if (!loc || !loc.length)` and fail gracefully with an appropriate `ErrorResponse` (404) before indexing into results.
