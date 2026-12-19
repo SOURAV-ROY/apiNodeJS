@@ -47,6 +47,7 @@ exports.creteBootcamp = asyncHandler(async (req, res, next) => {
   req.body.user = req.user.id;
 
   // Check for published bootcamp ******************************************
+  // Bolt Optimization: Select only _id and chain .lean() to bypass full document retrieval and Mongoose document hydration
   // Bolt Optimization: Chain .select("_id").lean() to bypass document hydration and minimize memory overhead when checking for existing bootcamp
   // Bolt Optimization: Select only _id and chain .lean() to check existence without hydrating full Bootcamp document or fetching all fields
   // Bolt Optimization: Chain .select("_id").lean() to bypass document hydration and minimize memory overhead during existence check
@@ -83,13 +84,8 @@ exports.updateBootcamp = asyncHandler(async (req, res, next) => {
   // try {
   const bootcampId = req.params.id;
   const body = req.body;
-
-  // Bolt Optimization: Chain .select("user").lean() to bypass document hydration and retrieve only required user field for authorization check
-  const bootcampQuery = Bootcamp.findById(bootcampId);
-  let bootcamp =
-    typeof bootcampQuery?.select === "function"
-      ? await bootcampQuery.select("user").lean()
-      : await bootcampQuery;
+  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
+  let bootcamp = await Bootcamp.findById(bootcampId).select("user").lean();
 
   if (!bootcamp) {
     return next(
@@ -179,6 +175,12 @@ exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
 
   // get latitude/ longitude from geocoder
   const loc = await geocoder.geocode(zipcode);
+  if (!loc || !loc.length) {
+    return next(
+      new ErrorResponse(`No location found for provided zipcode ${zipcode}`, 404),
+    );
+  }
+
   const latitude = loc[0].latitude;
   const longitude = loc[0].longitude;
 
@@ -206,13 +208,8 @@ exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
 // @route           PUT /api/v1/bootcamps/:id/photo
 // @access          Private
 exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
-  // Bolt Optimization: Chain .select("user").lean() to bypass document hydration and retrieve only required user field for authorization check
-  const bootcampQuery = Bootcamp.findById(req.params.id);
-  let bootcamp =
-    typeof bootcampQuery?.select === "function"
-      ? await bootcampQuery.select("user").lean()
-      : await bootcampQuery;
-
+  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
+  let bootcamp = await Bootcamp.findById(req.params.id).select("user").lean();
   if (!bootcamp) {
     return next(
       new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
