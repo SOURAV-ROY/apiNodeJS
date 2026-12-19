@@ -10,14 +10,20 @@
 **Learning:** Checking JWT validity (signature and expiration) is insufficient to guarantee that a user is still active and valid. Authenticated routes must always verify that the user fetched from the database is non-null before allowing request execution to proceed.
 **Prevention:** Add a database user presence check `if (!req.user)` directly in the core authentication / token-verification middleware (`protect`) before calling `next()`.
 
+## 2026-09-18 - Geocoder Empty Result Unhandled TypeError DoS
+
+**Vulnerability:** In `controllers/bootcampsController.js`, `getBootcampsInRadius` accessed `loc[0].latitude` directly after calling `geocoder.geocode(zipcode)`. When an unresolvable or invalid zipcode was supplied, the geocoder returned an empty array `[]` or `null`, triggering an unhandled `TypeError: Cannot read properties of undefined` and causing a Denial of Service (DoS) / 500 error on the endpoint.
+**Learning:** External service helpers (like geocoders) may return empty arrays or `null` for non-matching or invalid user inputs. Assuming non-empty results before indexing array outputs leads to unhandled exceptions.
+**Prevention:** Always validate array length and presence (`if (!loc || !loc.length)`) on external geocoding and lookup results before accessing item properties, returning an appropriate 404/400 `ErrorResponse`.
+
 ## 2026-09-17 - Mass Assignment in Resource Updates
 
 **Vulnerability:** Relational database references (`user` ownership and `bootcamp` association) in models like `Course` and `Review` were vulnerable to mass assignment during update operations (`updateCourse` and `updateReview`). Because request validation schemas permitted unknown properties, attackers sending custom payload properties (e.g., `{ user: "attackerId", bootcamp: "targetBootcampId" }`) could transfer resource ownership or reassign resources across bootcamps.
 **Learning:** Request body schemas with `.unknown(true)` pass extra properties directly to controller functions. When calling `findByIdAndUpdate(id, req.body)`, any unstripped relation or identity properties in `req.body` overwrite existing schema attributes.
 **Prevention:** In update controller functions, explicitly delete immutable relational fields (`delete req.body.user; delete req.body.bootcamp;`) prior to invoking database update methods like `findByIdAndUpdate`.
 
-## 2026-10-31 - Geocoder Empty Result Unhandled TypeError / DoS in Radius Query
+## 2026-11-12 - Geocoder Result Null Checking & Denial of Service (DoS) Prevention
 
-**Vulnerability:** In `controllers/bootcampsController.js`, `getBootcampsInRadius` invoked `geocoder.geocode(zipcode)` and directly accessed `loc[0].latitude` without validating that any location results were returned. When invalid or unresolvable zipcodes were supplied or if the geocoder returned no matches, `loc[0]` was `undefined`, throwing an unhandled `TypeError` that crashed request processing.
-**Learning:** External service adapters like geocoders can return empty arrays or null values when queried with unresolvable data. Code consuming external integration results must guard against empty result sets before accessing indexed elements.
-**Prevention:** Always validate that external lookup results exist and are non-empty (`if (!loc || !loc.length)`) and fail securely with an appropriate HTTP error (such as a 404 `ErrorResponse`) before reading result properties.
+**Vulnerability:** In `getBootcampsInRadius`, `geocoder.geocode(zipcode)` return values were accessed immediately via `loc[0].latitude` without validating that results were returned. When querying an invalid zipcode, nonexistent address, or when the upstream geocoding provider returned zero results, `loc[0]` was `undefined`, throwing an unhandled `TypeError` that crashed request handling (DoS).
+**Learning:** External API services and geocoders frequently return empty arrays or null values on invalid queries or rate limit hits. Assuming array elements exist causes unexpected unhandled exceptions.
+**Prevention:** Always validate external service array outputs with `if (!loc || !loc.length)` and fail gracefully with an appropriate `ErrorResponse` (404) before indexing into results.
