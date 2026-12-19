@@ -88,12 +88,8 @@ exports.addReview = asyncHandler(async (req, res, next) => {
 // @route           PUT /api/v1/reviews/:id
 // @access          Private
 exports.updateReview = asyncHandler(async (req, res, next) => {
-  // Bolt Optimization: Chain .select("user").lean() to bypass Mongoose document hydration during pre-update ownership check
-  const reviewQuery = Review.findById(req.params.id);
-  let review =
-    typeof reviewQuery?.select === "function"
-      ? await reviewQuery.select("user").lean()
-      : await reviewQuery;
+  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
+  let review = await Review.findById(req.params.id).select("user").lean();
 
   if (!review) {
     return next(
