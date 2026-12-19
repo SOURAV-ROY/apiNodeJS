@@ -1,12 +1,15 @@
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
+const { Bootcamp } = require("../models");
 const { geocoder } = require("../utils");
-const Bootcamp = require("../models/BootcampModel");
 const ErrorResponse = require("../utils/ErrorResponse");
 
-jest.mock("../utils/geocoder");
-jest.mock("../models/BootcampModel");
+jest.mock("../models", () => ({
+  Bootcamp: {
+    find: jest.fn(),
+  },
+}));
 
-describe("getBootcampsInRadius Security Tests", () => {
+describe("Bootcamp Radius Geocode Security", () => {
   let req, res, next;
 
   beforeEach(() => {
@@ -21,33 +24,73 @@ describe("getBootcampsInRadius Security Tests", () => {
       json: jest.fn(),
     };
     next = jest.fn();
-  });
-
-  afterEach(() => {
     jest.clearAllMocks();
   });
 
-  it("should return a 404 ErrorResponse when geocoder returns an empty array", async () => {
-    geocoder.geocode.mockResolvedValue([]);
+  it("should return 404 ErrorResponse and not throw TypeError when geocoder returns empty array", async () => {
+    jest.spyOn(geocoder, "geocode").mockResolvedValue([]);
 
-    await getBootcampsInRadius(req, res, next);
+    await new Promise((resolve) => {
+      next.mockImplementation(() => resolve());
+      res.json.mockImplementation(() => resolve());
+      getBootcampsInRadius(req, res, next);
+    });
 
     expect(geocoder.geocode).toHaveBeenCalledWith("00000");
     expect(next).toHaveBeenCalledTimes(1);
-    const err = next.mock.calls[0][0];
-    expect(err).toBeInstanceOf(ErrorResponse);
-    expect(err.statusCode).toBe(404);
-    expect(err.message).toBe("No location found for zipcode 00000");
+    const errorArg = next.mock.calls[0][0];
+    expect(errorArg).toBeInstanceOf(ErrorResponse);
+    expect(errorArg.statusCode).toBe(404);
+    expect(errorArg.message).toContain("No location found");
+    expect(Bootcamp.find).not.toHaveBeenCalled();
   });
 
-  it("should return a 404 ErrorResponse when geocoder returns null or undefined", async () => {
-    geocoder.geocode.mockResolvedValue(null);
+  it("should return 404 ErrorResponse and not throw TypeError when geocoder returns null or undefined", async () => {
+    jest.spyOn(geocoder, "geocode").mockResolvedValue(null);
 
-    await getBootcampsInRadius(req, res, next);
+    await new Promise((resolve) => {
+      next.mockImplementation(() => resolve());
+      res.json.mockImplementation(() => resolve());
+      getBootcampsInRadius(req, res, next);
+    });
 
+    expect(geocoder.geocode).toHaveBeenCalledWith("00000");
     expect(next).toHaveBeenCalledTimes(1);
-    const err = next.mock.calls[0][0];
-    expect(err).toBeInstanceOf(ErrorResponse);
-    expect(err.statusCode).toBe(404);
+    const errorArg = next.mock.calls[0][0];
+    expect(errorArg).toBeInstanceOf(ErrorResponse);
+    expect(errorArg.statusCode).toBe(404);
+    expect(Bootcamp.find).not.toHaveBeenCalled();
+  });
+
+  it("should query bootcamps and return results when geocoder returns valid coordinates", async () => {
+    jest.spyOn(geocoder, "geocode").mockResolvedValue([
+      {
+        latitude: 42.3601,
+        longitude: -71.0589,
+      },
+    ]);
+
+    const mockBootcamps = [{ _id: "b1", name: "Boston Bootcamp" }];
+    const mockQuery = {
+      lean: jest.fn().mockResolvedValue(mockBootcamps),
+    };
+    Bootcamp.find.mockReturnValue(mockQuery);
+
+    await new Promise((resolve) => {
+      next.mockImplementation(() => resolve());
+      res.json.mockImplementation(() => resolve());
+      getBootcampsInRadius(req, res, next);
+    });
+
+    expect(geocoder.geocode).toHaveBeenCalledWith("00000");
+    expect(next).not.toHaveBeenCalled();
+    expect(Bootcamp.find).toHaveBeenCalled();
+    expect(mockQuery.lean).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      count: 1,
+      data: mockBootcamps,
+    });
   });
 });
