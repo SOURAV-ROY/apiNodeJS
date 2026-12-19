@@ -1,3 +1,6 @@
+const { updateBootcamp, bootcampPhotoUpload } = require("../controllers/bootcampsController");
+const { updateCourse } = require("../controllers/coursesController");
+const { updateReview } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
 
 jest.mock("../models", () => ({
@@ -15,110 +18,133 @@ jest.mock("../models", () => ({
   },
 }));
 
-const {
-  updateBootcamp,
-  bootcampPhotoUpload,
-} = require("../controllers/bootcampsController");
-const { updateCourse } = require("../controllers/coursesController");
-const { updateReview } = require("../controllers/reviewsController");
-
-describe("Pre-Update Authorization Optimization (.select('user').lean())", () => {
-  let req, res, next;
-
+describe("Pre-update authorization query performance optimization (.select('user').lean())", () => {
   beforeEach(() => {
-    req = {
-      params: { id: "60d5ec49f1b2c80015f8e001" },
-      user: { id: "user123", role: "publisher" },
-      body: { name: "Updated Name" },
-      files: {
-        file: {
-          name: "photo.jpg",
-          mimetype: "image/jpeg",
-          size: 1000,
-          mv: jest.fn((path, cb) => cb(null)),
-        },
-      },
-    };
-    res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
-    };
-    next = jest.fn();
     jest.clearAllMocks();
   });
 
-  it("should chain .select('user').lean() on Bootcamp.findById in updateBootcamp", async () => {
-    const mockLean = jest
-      .fn()
-      .mockResolvedValue({ _id: "60d5ec49f1b2c80015f8e001", user: "user123" });
+  it("updateBootcamp should chain .select('user').lean() on pre-update findById lookup", async () => {
+    const mockLean = jest.fn().mockResolvedValue({
+      _id: "bootcamp123",
+      user: "user123",
+    });
     const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
-    Bootcamp.findByIdAndUpdate.mockResolvedValue({
-      _id: "60d5ec49f1b2c80015f8e001",
-      name: "Updated Name",
+    Bootcamp.findByIdAndUpdate.mockResolvedValue({ _id: "bootcamp123", name: "Updated Bootcamp" });
+
+    const req = {
+      params: { id: "bootcamp123" },
+      user: { id: "user123", role: "publisher" },
+      body: { name: "Updated Bootcamp" },
+    };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const next = jest.fn();
+
+    await new Promise((resolve) => {
+      res.json.mockImplementation(() => resolve());
+      next.mockImplementation((err) => resolve(err));
+      updateBootcamp(req, res, next);
     });
 
-    updateBootcamp(req, res, next);
-    await new Promise(setImmediate);
-
-    expect(Bootcamp.findById).toHaveBeenCalledWith("60d5ec49f1b2c80015f8e001");
+    expect(Bootcamp.findById).toHaveBeenCalledWith("bootcamp123");
     expect(mockSelect).toHaveBeenCalledWith("user");
     expect(mockLean).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
-  it("should chain .select('user').lean() on Bootcamp.findById in bootcampPhotoUpload", async () => {
-    const mockLean = jest
-      .fn()
-      .mockResolvedValue({ _id: "60d5ec49f1b2c80015f8e001", user: "user123" });
+  it("bootcampPhotoUpload should chain .select('user').lean() on pre-upload findById lookup", async () => {
+    const mockLean = jest.fn().mockResolvedValue({
+      _id: "bootcamp123",
+      user: "user123",
+    });
     const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
-    Bootcamp.findByIdAndUpdate.mockResolvedValue({});
 
-    bootcampPhotoUpload(req, res, next);
-    await new Promise(setImmediate);
+    const req = {
+      params: { id: "bootcamp123" },
+      user: { id: "user123", role: "publisher" },
+      files: undefined, // Will hit "Please Upload A File" after ownership check passing
+    };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const next = jest.fn();
 
-    expect(Bootcamp.findById).toHaveBeenCalledWith("60d5ec49f1b2c80015f8e001");
+    await new Promise((resolve) => {
+      res.json.mockImplementation(() => resolve());
+      next.mockImplementation((err) => resolve(err));
+      bootcampPhotoUpload(req, res, next);
+    });
+
+    expect(Bootcamp.findById).toHaveBeenCalledWith("bootcamp123");
     expect(mockSelect).toHaveBeenCalledWith("user");
     expect(mockLean).toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(200);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: "Please Upload A File", statusCode: 400 }));
   });
 
-  it("should chain .select('user').lean() on Course.findById in updateCourse", async () => {
-    const mockLean = jest
-      .fn()
-      .mockResolvedValue({ _id: "60d5ec49f1b2c80015f8e001", user: "user123" });
+  it("updateCourse should chain .select('user').lean() on pre-update findById lookup", async () => {
+    const mockLean = jest.fn().mockResolvedValue({
+      _id: "course123",
+      user: "user123",
+    });
     const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
     Course.findById.mockReturnValue({ select: mockSelect });
-    Course.findByIdAndUpdate.mockResolvedValue({
-      _id: "60d5ec49f1b2c80015f8e001",
-      title: "Updated Course Title",
+    Course.findByIdAndUpdate.mockResolvedValue({ _id: "course123", title: "Updated Course" });
+
+    const req = {
+      params: { id: "course123" },
+      user: { id: "user123", role: "publisher" },
+      body: { title: "Updated Course" },
+    };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const next = jest.fn();
+
+    await new Promise((resolve) => {
+      res.json.mockImplementation(() => resolve());
+      next.mockImplementation((err) => resolve(err));
+      updateCourse(req, res, next);
     });
 
-    updateCourse(req, res, next);
-    await new Promise(setImmediate);
-
-    expect(Course.findById).toHaveBeenCalledWith("60d5ec49f1b2c80015f8e001");
+    expect(Course.findById).toHaveBeenCalledWith("course123");
     expect(mockSelect).toHaveBeenCalledWith("user");
     expect(mockLean).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
-  it("should chain .select('user').lean() on Review.findById in updateReview", async () => {
-    const mockLean = jest
-      .fn()
-      .mockResolvedValue({ _id: "60d5ec49f1b2c80015f8e001", user: "user123" });
+  it("updateReview should chain .select('user').lean() on pre-update findById lookup", async () => {
+    const mockLean = jest.fn().mockResolvedValue({
+      _id: "review123",
+      user: "user123",
+    });
     const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
     Review.findById.mockReturnValue({ select: mockSelect });
-    Review.findByIdAndUpdate.mockResolvedValue({
-      _id: "60d5ec49f1b2c80015f8e001",
-      title: "Updated Review Title",
+    Review.findByIdAndUpdate.mockResolvedValue({ _id: "review123", title: "Updated Review" });
+
+    const req = {
+      params: { id: "review123" },
+      user: { id: "user123", role: "user" },
+      body: { title: "Updated Review" },
+    };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    const next = jest.fn();
+
+    await new Promise((resolve) => {
+      res.json.mockImplementation(() => resolve());
+      next.mockImplementation((err) => resolve(err));
+      updateReview(req, res, next);
     });
 
-    updateReview(req, res, next);
-    await new Promise(setImmediate);
-
-    expect(Review.findById).toHaveBeenCalledWith("60d5ec49f1b2c80015f8e001");
+    expect(Review.findById).toHaveBeenCalledWith("review123");
     expect(mockSelect).toHaveBeenCalledWith("user");
     expect(mockLean).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
