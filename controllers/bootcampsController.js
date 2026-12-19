@@ -43,10 +43,13 @@ exports.getBootcamp = asyncHandler(async (req, res, next) => {
 // @route           POST /api/v1/bootcamps
 // @access          Private
 exports.creteBootcamp = asyncHandler(async (req, res, next) => {
-  // Add User To req.body **************************************************
+  // Prevent Mass Assignment: Force bootcamp ownership to authenticated user ID
   req.body.user = req.user.id;
 
   // Check for published bootcamp ******************************************
+  // Bolt Optimization: Select only _id and chain .lean() to bypass full document retrieval and Mongoose document hydration
+  // Bolt Optimization: Chain .select("_id").lean() to bypass document hydration and minimize memory overhead when checking for existing bootcamp
+  // Bolt Optimization: Select only _id and chain .lean() to check existence without hydrating full Bootcamp document or fetching all fields
   // Bolt Optimization: Chain .select("_id").lean() to bypass document hydration and minimize memory overhead during existence check
   // Bolt Optimization: Select only _id and chain .lean() to bypass document hydration for existence check
   const publishedBootcamp = await Bootcamp.findOne({ user: req.user.id })
@@ -81,7 +84,8 @@ exports.updateBootcamp = asyncHandler(async (req, res, next) => {
   // try {
   const bootcampId = req.params.id;
   const body = req.body;
-  let bootcamp = await Bootcamp.findById(bootcampId);
+  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
+  let bootcamp = await Bootcamp.findById(bootcampId).select("user").lean();
 
   if (!bootcamp) {
     return next(
@@ -171,6 +175,17 @@ exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
 
   // get latitude/ longitude from geocoder
   const loc = await geocoder.geocode(zipcode);
+
+  // Security defense: Guard against unhandled TypeError / DoS when geocoder returns no results or empty array
+  if (!loc || !loc.length) {
+    return next(
+      new ErrorResponse(
+        `No location found for the provided zipcode/address: ${zipcode}`,
+        404,
+      ),
+    );
+  }
+
   const latitude = loc[0].latitude;
   const longitude = loc[0].longitude;
 
@@ -198,7 +213,8 @@ exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
 // @route           PUT /api/v1/bootcamps/:id/photo
 // @access          Private
 exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
-  let bootcamp = await Bootcamp.findById(req.params.id);
+  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
+  let bootcamp = await Bootcamp.findById(req.params.id).select("user").lean();
   if (!bootcamp) {
     return next(
       new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),

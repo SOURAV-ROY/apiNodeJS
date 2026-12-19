@@ -1,5 +1,6 @@
 const { updatePassword } = require("../controllers/authController");
 const { User } = require("../models");
+const ErrorResponse = require("../utils/ErrorResponse");
 
 jest.mock("../models", () => ({
   User: {
@@ -7,36 +8,31 @@ jest.mock("../models", () => ({
   },
 }));
 
-describe("authController.updatePassword - Security null check", () => {
-  let req, res, next;
+describe("updatePassword - Missing User Security Check", () => {
+  it("should return a 404 ErrorResponse when user document is not found", async () => {
+    const mockQuery = {
+      select: jest.fn().mockResolvedValue(null),
+    };
+    User.findById.mockReturnValue(mockQuery);
 
-  beforeEach(() => {
-    req = {
-      user: { id: "5f7d1b2e3c4d5e6f7a8b9c0d" },
+    const req = {
+      user: { id: "nonexistentuser123" },
       body: {
         currentPassword: "OldPassword123!",
         newPassword: "NewPassword123!",
       },
     };
-    res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
-      cookie: jest.fn().mockReturnThis(),
-    };
-    next = jest.fn();
-    jest.clearAllMocks();
-  });
-
-  test("should return 404 ErrorResponse when user is not found in database", async () => {
-    User.findById.mockReturnValue({
-      select: jest.fn().mockResolvedValue(null),
-    });
+    const res = {};
+    const next = jest.fn();
 
     await updatePassword(req, res, next);
 
-    expect(next).toHaveBeenCalledTimes(1);
-    const error = next.mock.calls[0][0];
-    expect(error.statusCode).toBe(404);
-    expect(error.message).toBe("User not found");
+    expect(User.findById).toHaveBeenCalledWith("nonexistentuser123");
+    expect(mockQuery.select).toHaveBeenCalledWith("+password");
+    expect(next).toHaveBeenCalledWith(expect.any(ErrorResponse));
+
+    const errorPassedToNext = next.mock.calls[0][0];
+    expect(errorPassedToNext.statusCode).toBe(404);
+    expect(errorPassedToNext.message).toBe("User not found with id of nonexistentuser123");
   });
 });
