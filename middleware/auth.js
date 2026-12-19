@@ -44,8 +44,10 @@ exports.protect = asyncHandler(async (req, res, next) => {
       );
     }
 
+    // Defensive assignment with optional chaining to prevent TypeError if _id is undefined
     if (req.user._id) {
-      req.user.id = req.user._id.toString();
+      req.user.id = req.user._id?.toString() || req.user.id;
+//       req.user.id = req.user._id.toString();
     }
 
     next();
