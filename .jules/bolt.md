@@ -1,8 +1,8 @@
-## 2026-10-18 - Pre-Update Ownership Projection and Hydration Bypass
+## 2026-10-07 - Selective Projection and Foreign Key Indexing on Bootcamp User Lookup
 
-**Learning:** In update and file-upload controllers (`updateBootcamp`, `bootcampPhotoUpload`, `updateCourse`, `updateReview`), executing `findById(id)` without `.select("user").lean()` prior to `findByIdAndUpdate` fetches full document payloads (including large arrays and descriptions) and incurs Mongoose document hydration costs solely to read `doc.user` for ownership verification.
-**Action:** Always chain `.select("user").lean()` on pre-update authorization queries to retrieve only required foreign keys, avoiding unnecessary network payload bloat, garbage collection pressure, and CPU document hydration overhead.
+**Learning:** When performing existence checks (such as verifying whether a user has already published a bootcamp in `creteBootcamp`), retrieving the full document without `.select("_id")` or `.lean()` causes MongoDB to transmit all fields across the wire and forces Mongoose to hydrate a full document instance. Additionally, omitting `index: true` on foreign key fields (like `user` in `BootcampModel`) causes MongoDB to perform collection scans (COLLSCAN) on owner lookup queries.
 
+**Action:** Always set `index: true` on foreign key schema fields and chain `.select("_id").lean()` for existence or validation queries that only need to check record presence.
 ## 2026-10-06 - Indexing Bootcamp User Foreign Key & Lean Existence Projection
 
 **Learning:** Unindexed `user` foreign key on `BootcampModel` forced MongoDB to perform full collection scans (COLLSCAN) during existence checks (`Bootcamp.findOne({ user: req.user.id })`) and user-filtered bootcamp queries. Furthermore, retrieving full documents without projection or `.lean()` during existence checks causes unnecessary database I/O and Mongoose document hydration.
