@@ -124,9 +124,11 @@ exports.updateDetails = asyncHandler(async (req, res, next) => {
 exports.updatePassword = asyncHandler(async (req, res, next) => {
   const user = await User.findById(req.user.id).select("+password");
 
-  // Defensive check to prevent unhandled TypeError crash / DoS if user document is missing
+  // Prevent Denial of Service / TypeError if user document is not found
   if (!user) {
-    return next(new ErrorResponse("User not found", 404));
+    return next(
+      new ErrorResponse(`User not found with id of ${req.user.id}`, 404),
+    );
   }
 
   //Check Current Password **********************************************
