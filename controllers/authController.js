@@ -87,6 +87,7 @@ exports.getMe = asyncHandler(async (req, res, next) => {
   // Bolt Optimization: Chain .lean() to bypass document hydration for read-only query
   let user = await User.findById(req.user.id).lean();
 
+  // Prevent Denial of Service / TypeError if user document is not found
   if (!user) {
     return next(
       new ErrorResponse(`User not found with id of ${req.user.id}`, 404),
@@ -114,6 +115,7 @@ exports.updateDetails = asyncHandler(async (req, res, next) => {
     runValidators: true,
   });
 
+  // Prevent Denial of Service / TypeError if user document is not found
   if (!user) {
     return next(
       new ErrorResponse(`User not found with id of ${req.user.id}`, 404),
