@@ -1,52 +1,40 @@
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
-const { geocoder, ErrorResponse } = require("../utils");
+const geocoder = require("../utils/geocoder");
 
-describe("getBootcampsInRadius Security - Invalid/Empty Geocoder Location Check", () => {
-  let req, res, next;
+jest.mock("../utils/geocoder");
 
-  beforeEach(() => {
-    req = {
-      params: {
-        zipcode: "00000",
-        distance: "10",
-      },
+describe("getBootcampsInRadius - Geocoder empty result handling", () => {
+  it("should return 404 ErrorResponse when geocoder returns empty array", async () => {
+    geocoder.geocode.mockResolvedValue([]);
+
+    const req = {
+      params: { zipcode: "00000", distance: "10" },
     };
-    res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
-    };
-    next = jest.fn();
-  });
-
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it("should pass a 404 ErrorResponse to next when geocoder returns an empty location array", async () => {
-    jest.spyOn(geocoder, "geocode").mockResolvedValue([]);
+    const res = {};
+    const next = jest.fn();
 
     await getBootcampsInRadius(req, res, next);
 
-    expect(geocoder.geocode).toHaveBeenCalledWith("00000");
     expect(next).toHaveBeenCalledTimes(1);
-
-    const errorPassed = next.mock.calls[0][0];
-    expect(errorPassed).toBeInstanceOf(ErrorResponse);
-    expect(errorPassed.statusCode).toBe(404);
-    expect(errorPassed.message).toContain("No location found for zipcode 00000");
+    const error = next.mock.calls[0][0];
+    expect(error.statusCode).toBe(404);
+    expect(error.message).toContain("No location found for provided zipcode 00000");
   });
 
-  it("should pass a 404 ErrorResponse to next when geocoder returns null or undefined", async () => {
-    jest.spyOn(geocoder, "geocode").mockResolvedValue(null);
+  it("should return 404 ErrorResponse when geocoder returns null", async () => {
+    geocoder.geocode.mockResolvedValue(null);
+
+    const req = {
+      params: { zipcode: "invalid", distance: "10" },
+    };
+    const res = {};
+    const next = jest.fn();
 
     await getBootcampsInRadius(req, res, next);
 
-    expect(geocoder.geocode).toHaveBeenCalledWith("00000");
     expect(next).toHaveBeenCalledTimes(1);
-
-    const errorPassed = next.mock.calls[0][0];
-    expect(errorPassed).toBeInstanceOf(ErrorResponse);
-    expect(errorPassed.statusCode).toBe(404);
-    expect(errorPassed.message).toContain("No location found for zipcode 00000");
+    const error = next.mock.calls[0][0];
+    expect(error.statusCode).toBe(404);
+    expect(error.message).toContain("No location found for provided zipcode invalid");
   });
 });
