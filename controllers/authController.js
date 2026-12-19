@@ -113,6 +113,13 @@ exports.updateDetails = asyncHandler(async (req, res, next) => {
     new: true,
     runValidators: true,
   });
+
+  if (!user) {
+    return next(
+      new ErrorResponse(`User not found with id of ${req.user.id}`, 404),
+    );
+  }
+
   res.status(200).json({
     success: true,
     data: user,
