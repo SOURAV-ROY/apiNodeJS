@@ -68,9 +68,13 @@ describe("Course and Review Ownership Authorization Safety", () => {
 
   describe("updateCourse", () => {
     it("should return 401 when course user is undefined", async () => {
-      Course.findById.mockResolvedValue({
-        _id: "course123",
-        user: undefined,
+      Course.findById.mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue({
+            _id: "course123",
+            user: undefined,
+          }),
+        }),
       });
 
       updateCourse(req, res, next);
@@ -104,9 +108,13 @@ describe("Course and Review Ownership Authorization Safety", () => {
 
   describe("updateReview", () => {
     it("should return 401 when review user is undefined", async () => {
-      Review.findById.mockResolvedValue({
-        _id: "review123",
-        user: undefined,
+      Review.findById.mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue({
+            _id: "review123",
+            user: undefined,
+          }),
+        }),
       });
 
       updateReview(req, res, next);
