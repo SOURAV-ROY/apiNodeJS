@@ -42,6 +42,7 @@ build/Release
 node_modules/
 jspm_packages/
 .idea/
+.puku-cli/
 
 # TypeScript v1 declaration files
 typings/
