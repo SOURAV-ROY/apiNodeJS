@@ -5,7 +5,6 @@ const dotenv = require("dotenv");
 const morgan = require("morgan");
 const mongoSanitize = require("express-mongo-sanitize");
 const helmet = require("helmet");
-const { rateLimit } = require("express-rate-limit");
 const hpp = require("hpp");
 const cors = require("cors");
 const lusca = require("lusca");
@@ -19,7 +18,7 @@ const fileUpload = require("express-fileupload");
 const swaggerUi = require("swagger-ui-express");
 
 // Internal Imports *****************************************************
-const { requestLogger, errorHandler } = require("./middleware");
+const { globalLimiter, requestLogger, errorHandler } = require("./middleware");
 const connectDB = require("./db");
 const {
   bootcampsRoute,
@@ -126,14 +125,8 @@ app.use((req, res, next) => {
 // Set Security Headers *************************************************
 app.use(helmet());
 
-// Global Rate Limiting *************************************************
-const limiter = rateLimit({
-  windowMs: 10 * 60 * 1000, // 10 minutes
-  limit: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use(limiter);
+// Global Rate Limiting (centralized in middleware/rateLimiter.js) ******
+app.use(globalLimiter);
 
 // Prevent HTTP param pollution *****************************************
 app.use(hpp());
