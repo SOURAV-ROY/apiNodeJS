@@ -72,10 +72,10 @@ Copy `.env.example` to `.env`. Never commit `.env` — it is git-ignored.
 | `GEOCODER_API_KEY` | Geocoding provider API key |
 | `FILE_UPLOAD_PATH` | Upload target for bootcamp photos (default `./public/uploads`, auto-created) |
 | `MAX_FILE_UPLOAD` | Maximum upload size in bytes (default `1000000`) |
-| `JWT_SECRET` | Signing key for HS256 access tokens (must be >= 32 characters in production) |
+| `JWT_SECRET` | Signing key for HS256 access tokens (32+ characters strongly recommended in production) |
 | `JWT_EXPIRE` | Token lifetime (e.g. `30d`) |
 | `JWT_COOKIE_EXPIRE` | Cookie lifetime in days (default `30`) |
-| `SESSION_SECRET` | Signing key for session / CSRF state (must be >= 32 characters in production) |
+| `SESSION_SECRET` | Signing key for session / CSRF state (32+ characters strongly recommended in production) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_EMAIL`, `SMTP_PASSWORD` | Outbound mail |
 | `FROM_EMAIL`, `FROM_NAME` | Mail sender identity |
 
@@ -171,7 +171,7 @@ npm test
 
 - `bcryptjs` 3 password hashing with dummy-hash timing resistance and unified `"Invalid credentials"` responses on `login`.
 - `jose` HS256 JWT with pinned algorithm verification, `tokenVersion` revocation on password change/reset, and `httpOnly`, `sameSite: "strict"` cookies (`secure` in production).
-- Production startup fails fast if `MONGO_URI`, `JWT_SECRET`, or `SESSION_SECRET` are missing or if secrets are shorter than 32 characters.
+- Production startup fails fast if `MONGO_URI`, `JWT_SECRET`, or `SESSION_SECRET` are missing, and logs a warning if secrets are shorter than 32 characters.
 - Role-based authorization (`user`, `publisher`, `admin`) and resource ownership checks returning `403` Forbidden; atomic `publisherLock` preventing concurrent duplicate publisher bootcamps.
 - Zod 4 validation on `params`, `body`, and `query` (including `http:`/`https:` URL check, `scholarshipsAvailable`, `radiusParamsSchema`, and 40-hex `resetTokenParamsSchema`).
 - All rate limiting centralized in `middleware/rateLimiter.js` (`createRateLimiter`, `globalLimiter` 100/10 min, login 10/10 min, register 10/10 min, forgot-password 5/15 min, reset 10/15 min) under `trust proxy: 1` with standard `RateLimit-*` headers.
