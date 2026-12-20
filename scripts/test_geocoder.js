@@ -1,9 +1,9 @@
-const colors = require("colors");
+const chalk = require("chalk");
 const dotenv = require("dotenv");
 const path = require("path");
 
 // Load env vars BEFORE requiring geocoder
-dotenv.config({ path: path.join(__dirname, "../.env") });
+dotenv.config({ path: path.join(__dirname, "../.env"), quiet: true });
 
 const geocoder = require("../utils/geocoder");
 
@@ -19,14 +19,14 @@ async function testGeocoder() {
     const loc = await geocoder.geocode(address);
     console.log("Raw location result:", JSON.stringify(loc, null, 2));
     if (!loc || loc.length === 0) {
-      console.log("Geocoding returned empty results.".yellow.inverse);
+      console.log(chalk.yellow.inverse("Geocoding returned empty results."));
       process.exit(1);
     }
-    console.log("Geocoding Success:".green.inverse);
+    console.log(chalk.green.inverse("Geocoding Success:"));
     console.log(loc);
     process.exit(0);
   } catch (err) {
-    console.log("Geocoding Failed:".red.inverse);
+    console.log(chalk.red.inverse("Geocoding Failed:"));
     console.error("Error details:", JSON.stringify(err, null, 2));
     console.error("Error message:", err.message);
     process.exit(1);

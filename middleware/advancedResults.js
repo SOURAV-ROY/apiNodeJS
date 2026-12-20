@@ -1,115 +1,156 @@
 const mongoSanitize = require("express-mongo-sanitize");
 
-const advancedResults = (model, populate) => async (req, res, next) => {
-  let query;
+const ALLOWED_OPERATORS = new Set(["gt", "gte", "lt", "lte", "in"]);
+const BLOCKED_SELECT_FIELDS = new Set([
+  "password",
+  "resetPasswordToken",
+  "resetPasswordExpire",
+]);
+const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-  //Copy req.query ****************************************************
-  const reqQuery = { ...req.query };
-
-  // Sanitize reqQuery in-place to remove MongoDB operators (e.g. $where, $gt)
-  mongoSanitize.sanitize(reqQuery);
-
-  //Field to Exclude **************************************************
-  const removeField = ["select", "sort", "page", "limit"];
-
-  //Loop over removeFields and delete them from reqQuery **************
-  removeField.forEach((param) => delete reqQuery[param]);
-
-  //Create Query String ***********************************************
-  let queryString = JSON.stringify(reqQuery);
-
-  //Create operators ($gt, $gte, $lt, $lte, $in etc)*******************
-  queryString = queryString.replace(
-    /\b(gt|gte|lt|lte|in)\b/g,
-    (match) => `$${match}`,
-  );
-
-  // bolt-optimize-advanced-results-17181035364112865129
-  // Performance optimization: Parse query filter once to reuse in find and countDocuments
-
-  const parsedQuery = JSON.parse(queryString);
-
-  //Finding Resource *************************************************
-  // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration
-  // and return plain JavaScript objects, significantly reducing memory and CPU overhead.
-  query = model.find(parsedQuery).lean();
-
-  //Select Fields ****************************************************
-  if (req.query.select) {
-    const fields = req.query.select.split(",").join(" ");
-    query = query.select(fields);
-    console.log(fields);
+// Convert only nested filter operator keys (e.g. tuition[lte]=10000 -> { tuition: { $lte: "10000" } }).
+// String values are never rewritten.
+const transformFilterOperators = (value, depth = 0) => {
+  if (Array.isArray(value)) {
+    return value.map((item) => transformFilterOperators(item, depth));
   }
 
-  //Sort Fields ******************************************************
-  if (req.query.sort) {
-    const sortBy = req.query.sort.split(",").join(" ");
-    query = query.sort(sortBy);
-  } else {
-    query = query.sort("-createdAt");
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (PROTOTYPE_KEYS.has(key)) continue;
+      const nextKey = depth > 0 && ALLOWED_OPERATORS.has(key) ? `$${key}` : key;
+      out[nextKey] = transformFilterOperators(val, depth + 1);
+    }
+    return out;
   }
 
-  //Pagination *******************************************************
-  const page = parseInt(req.query.page, 10) || 1;
-  const limit = Math.min(parseInt(req.query.limit, 10) || 5, 50);
-
-  const startIndex = (page - 1) * limit;
-  const endIndex = page * limit;
-
-  query = query.skip(startIndex).limit(limit);
-
-  if (populate) {
-    query = query.populate(populate);
-  }
-
-  // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration overhead on read-only paginated results.
-  // Bolt Optimization: Use .lean() to bypass document hydration for read-only query results,
-  // reducing CPU & memory overhead.
-  query = query.lean();
-
-  // bolt/optimize-advanced-results-concurrent-query-4844573461497662429
-  // Performance optimization: Execute total count and main results query concurrently using Promise.all
-  // to reduce total database roundtrip latency. Also pass parsedQuery to countDocuments for accurate filtered total counts.
-  // bolt-optimize-advanced-results-17181035364112865129
-  // Performance optimization: Execute countDocuments(parsedQuery) and main query concurrently using Promise.all
-  // to eliminate serial database round-trips for paginated list endpoints (~50% query latency reduction).
-  //Executing Query concurrently *************************************
-  // Bolt Optimization: Run countDocuments(parsedQuery) and dataset query concurrently
-  // with Promise.all to eliminate serial database round-trip latency.
-
-  const [total, results] = await Promise.all([
-    model.countDocuments(parsedQuery),
-    query,
-  ]);
-
-  //Pagination Result ************************************************
-  const pagination = {};
-
-  if (endIndex < total) {
-    pagination.next = {
-      page: page + 1,
-      limit,
-    };
-  }
-  if (startIndex > 0) {
-    pagination.prev = {
-      page: page - 1,
-      limit,
-    };
-  }
-
-  const totalPages = Math.ceil(total / limit);
-
-  res.advancedResults = {
-    success: true,
-    total,
-    totalPages,
-    count: results.length,
-    pagination,
-    data: results,
-  };
-
-  next();
+  return value;
 };
+
+const advancedResults =
+  (model, populate, options = {}) =>
+  async (req, res, next) => {
+    const allowedSortFields = Array.isArray(options.allowedSortFields)
+      ? new Set(options.allowedSortFields)
+      : null;
+    const defaultSort = options.defaultSort || "-createdAt";
+
+    let query;
+
+    // Copy req.query ****************************************************
+    const reqQuery = { ...req.query };
+
+    // Sanitize reqQuery in-place to remove MongoDB operators (e.g. $where, $gt)
+    mongoSanitize.sanitize(reqQuery);
+
+    // Fields to exclude **************************************************
+    const removeField = ["select", "sort", "page", "limit"];
+    removeField.forEach((param) => delete reqQuery[param]);
+
+    // Transform allowed comparison operator keys without mutating string values
+    const parsedQuery = transformFilterOperators(reqQuery);
+
+    // Finding Resource *************************************************
+    query = model.find(parsedQuery);
+
+    // Select Fields ****************************************************
+    if (req.query.select && typeof req.query.select === "string") {
+      const fields = req.query.select
+        .split(",")
+        .map((field) => field.trim())
+        .filter((field) => {
+          // Prevent callers from pulling select:false or sensitive fields (e.g. +password, password)
+          if (!field || field.startsWith("+")) return false;
+          if (field.startsWith("-")) return true;
+          return !BLOCKED_SELECT_FIELDS.has(field);
+        })
+        .join(" ");
+
+      if (fields) {
+        query = query.select(fields);
+      }
+    }
+
+    // Sort Fields (restricted to allowedSortFields when configured) ****
+    if (req.query.sort && typeof req.query.sort === "string") {
+      const sortTokens = req.query.sort
+        .split(",")
+        .map((token) => token.trim())
+        .filter((token) => {
+          if (!token) return false;
+          const bare = token.replace(/^-/, "");
+          if (BLOCKED_SELECT_FIELDS.has(bare)) return false;
+          return allowedSortFields ? allowedSortFields.has(bare) : true;
+        });
+
+      query = query.sort(
+        sortTokens.length ? sortTokens.join(" ") : defaultSort,
+      );
+    } else {
+      query = query.sort(defaultSort);
+    }
+
+    // Pagination (safely clamped: page >= 1, 1 <= limit <= 50) **********
+    const parsedPage = parseInt(req.query.page, 10);
+    const page =
+      Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit >= 1
+        ? Math.min(parsedLimit, 50)
+        : 5;
+
+    const startIndex = (page - 1) * limit;
+    const endIndex = page * limit;
+
+    query = query.skip(startIndex).limit(limit);
+
+    if (populate) {
+      query = query.populate(populate);
+    }
+
+    // Chain .lean() once to bypass Mongoose document hydration for read-only paginated results
+    query = query.lean();
+
+    // Use O(1) estimatedDocumentCount() when no filters are supplied
+    const countPromise =
+      Object.keys(parsedQuery).length === 0 &&
+      typeof model.estimatedDocumentCount === "function"
+        ? model.estimatedDocumentCount()
+        : model.countDocuments(parsedQuery);
+
+    // Execute total count and main query concurrently via Promise.all
+    const [total, results] = await Promise.all([countPromise, query]);
+
+    // Pagination Result ************************************************
+    const pagination = {};
+
+    if (endIndex < total) {
+      pagination.next = {
+        page: page + 1,
+        limit,
+      };
+    }
+    if (startIndex > 0) {
+      pagination.prev = {
+        page: page - 1,
+        limit,
+      };
+    }
+
+    const totalPages = Math.ceil(total / limit);
+
+    res.advancedResults = {
+      success: true,
+      total,
+      totalPages,
+      count: results.length,
+      pagination,
+      data: results,
+    };
+
+    next();
+  };
 
 module.exports = advancedResults;

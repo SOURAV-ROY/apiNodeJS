@@ -1,3 +1,8 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../middleware", () => ({
+  asyncHandler: (fn) => (req, res, next) => fn(req, res, next),
+}));
+
 const {
   updateBootcamp,
   bootcampPhotoUpload,
@@ -5,11 +10,6 @@ const {
 const { updateCourse } = require("../controllers/coursesController");
 const { updateReview } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
-
-jest.mock("../models");
-jest.mock("../middleware", () => ({
-  asyncHandler: (fn) => (req, res, next) => fn(req, res, next),
-}));
 
 describe("Pre-Update Authorization Query Optimizations", () => {
   let req, res, next;
@@ -24,25 +24,25 @@ describe("Pre-Update Authorization Query Optimizations", () => {
           name: "photo.jpg",
           mimetype: "image/jpeg",
           size: 1000,
-          mv: jest.fn((path, cb) => cb(null)),
+          mv: vi.fn().mockResolvedValue(undefined),
         },
       },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.restoreAllMocks();
   });
 
   it("should chain .select('user').lean() when querying bootcamp in updateBootcamp", async () => {
-    const mockLean = jest
+    const mockLean = vi
       .fn()
       .mockResolvedValue({ _id: "res123", user: "user123" });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-    Bootcamp.findById.mockReturnValue({ select: mockSelect });
-    Bootcamp.findByIdAndUpdate.mockResolvedValue({
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+    vi.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
+    vi.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue({
       _id: "res123",
       name: "Updated Name",
     });
@@ -56,12 +56,12 @@ describe("Pre-Update Authorization Query Optimizations", () => {
   });
 
   it("should chain .select('user').lean() when querying bootcamp in bootcampPhotoUpload", async () => {
-    const mockLean = jest
+    const mockLean = vi
       .fn()
       .mockResolvedValue({ _id: "res123", user: "user123" });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-    Bootcamp.findById.mockReturnValue({ select: mockSelect });
-    Bootcamp.findByIdAndUpdate.mockResolvedValue({
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+    vi.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
+    vi.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue({
       _id: "res123",
       photo: "photo_res123.jpg",
     });
@@ -75,12 +75,12 @@ describe("Pre-Update Authorization Query Optimizations", () => {
   });
 
   it("should chain .select('user').lean() when querying course in updateCourse", async () => {
-    const mockLean = jest
+    const mockLean = vi
       .fn()
       .mockResolvedValue({ _id: "res123", user: "user123" });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-    Course.findById.mockReturnValue({ select: mockSelect });
-    Course.findByIdAndUpdate.mockResolvedValue({
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+    vi.spyOn(Course, "findById").mockReturnValue({ select: mockSelect });
+    vi.spyOn(Course, "findByIdAndUpdate").mockResolvedValue({
       _id: "res123",
       title: "Updated Course",
     });
@@ -94,12 +94,12 @@ describe("Pre-Update Authorization Query Optimizations", () => {
   });
 
   it("should chain .select('user').lean() when querying review in updateReview", async () => {
-    const mockLean = jest
+    const mockLean = vi
       .fn()
       .mockResolvedValue({ _id: "res123", user: "user123" });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-    Review.findById.mockReturnValue({ select: mockSelect });
-    Review.findByIdAndUpdate.mockResolvedValue({
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+    vi.spyOn(Review, "findById").mockReturnValue({ select: mockSelect });
+    vi.spyOn(Review, "findByIdAndUpdate").mockResolvedValue({
       _id: "res123",
       title: "Updated Review",
     });

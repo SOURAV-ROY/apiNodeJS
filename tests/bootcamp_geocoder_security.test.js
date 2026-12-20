@@ -1,13 +1,14 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../utils/geocoder", () => ({
+  geocode: vi.fn(),
+}));
+
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
 const { geocoder, ErrorResponse } = require("../utils");
 
-jest.mock("../utils/geocoder", () => ({
-  geocode: jest.fn(),
-}));
-
 describe("Bootcamp Geocoder Security - Empty Location Handling", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should return 404 ErrorResponse when geocoder returns empty array", async () => {
@@ -20,7 +21,7 @@ describe("Bootcamp Geocoder Security - Empty Location Handling", () => {
       },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getBootcampsInRadius(req, res, next);
 
@@ -29,7 +30,9 @@ describe("Bootcamp Geocoder Security - Empty Location Handling", () => {
     const errorArg = next.mock.calls[0][0];
     expect(errorArg).toBeInstanceOf(ErrorResponse);
     expect(errorArg.statusCode).toBe(404);
-    expect(errorArg.message).toContain("No location found for the provided zipcode 00000");
+    expect(errorArg.message).toContain(
+      "No location found for provided zipcode 00000",
+    );
   });
 
   it("should return 404 ErrorResponse when geocoder returns null or undefined", async () => {
@@ -42,7 +45,7 @@ describe("Bootcamp Geocoder Security - Empty Location Handling", () => {
       },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getBootcampsInRadius(req, res, next);
 
@@ -51,6 +54,8 @@ describe("Bootcamp Geocoder Security - Empty Location Handling", () => {
     const errorArg = next.mock.calls[0][0];
     expect(errorArg).toBeInstanceOf(ErrorResponse);
     expect(errorArg.statusCode).toBe(404);
-    expect(errorArg.message).toContain("No location found for the provided zipcode invalidzip");
+    expect(errorArg.message).toContain(
+      "No location found for provided zipcode invalidzip",
+    );
   });
 });

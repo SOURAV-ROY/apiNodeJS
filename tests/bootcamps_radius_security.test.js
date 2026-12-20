@@ -1,15 +1,13 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../utils", (getActual) => ({
+  ...getActual(),
+  geocoder: {
+    geocode: vi.fn(),
+  },
+}));
+
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
 const { geocoder } = require("../utils");
-
-jest.mock("../utils", () => {
-  const originalUtils = jest.requireActual("../utils");
-  return {
-    ...originalUtils,
-    geocoder: {
-      geocode: jest.fn(),
-    },
-  };
-});
 
 describe("Bootcamps Controller - getBootcampsInRadius Security & Error Handling", () => {
   it("should return a 404 ErrorResponse when geocoder returns an empty array", async () => {
@@ -22,7 +20,7 @@ describe("Bootcamps Controller - getBootcampsInRadius Security & Error Handling"
       },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getBootcampsInRadius(req, res, next);
 
@@ -30,7 +28,9 @@ describe("Bootcamps Controller - getBootcampsInRadius Security & Error Handling"
     expect(next).toHaveBeenCalledTimes(1);
     const errorPassed = next.mock.calls[0][0];
     expect(errorPassed.statusCode).toBe(404);
-    expect(errorPassed.message).toContain("No location found for zipcode 00000");
+    expect(errorPassed.message).toContain(
+      "No location found for provided zipcode 00000",
+    );
   });
 
   it("should return a 404 ErrorResponse when geocoder returns null or undefined", async () => {
@@ -43,7 +43,7 @@ describe("Bootcamps Controller - getBootcampsInRadius Security & Error Handling"
       },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getBootcampsInRadius(req, res, next);
 

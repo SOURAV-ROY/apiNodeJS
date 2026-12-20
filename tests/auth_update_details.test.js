@@ -1,15 +1,16 @@
-const { updateDetails } = require("../controllers/authController");
-const { User } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   User: {
-    findByIdAndUpdate: jest.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
 
+const { updateDetails } = require("../controllers/authController");
+const { User } = require("../models");
+
 describe("Auth Controller - updateDetails Security", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should only pass defined permitted fields (name and email) to findByIdAndUpdate", async () => {
@@ -29,17 +30,17 @@ describe("Auth Controller - updateDetails Security", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await updateDetails(req, res, next);
 
     expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
       "user123",
       { email: "newemail@example.com" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -59,17 +60,17 @@ describe("Auth Controller - updateDetails Security", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await updateDetails(req, res, next);
 
     expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
       "user123",
       { name: "New Name" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -82,7 +83,7 @@ describe("Auth Controller - updateDetails Security", () => {
       body: { name: "New Name" },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await updateDetails(req, res, next);
 

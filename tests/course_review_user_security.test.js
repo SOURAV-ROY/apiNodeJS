@@ -1,18 +1,19 @@
-const { Course, Bootcamp, Review } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
   Bootcamp: {
-    findById: jest.fn(),
+    findById: vi.fn(),
   },
   Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const { Course, Bootcamp, Review } = require("../models");
 
 const {
   addCourse,
@@ -34,21 +35,21 @@ describe("Course and Review Ownership Authorization Safety", () => {
       body: { title: "Updated Title" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("addCourse", () => {
-    it("should return 401 when bootcamp user is undefined", async () => {
+    it("should return 403 when bootcamp user is undefined", async () => {
       Bootcamp.findById.mockReturnValue({
-        select: jest.fn().mockReturnValue({
-          lean: jest.fn().mockResolvedValue({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({
             _id: "bootcamp123",
             user: undefined,
           }),
@@ -60,17 +61,17 @@ describe("Course and Review Ownership Authorization Safety", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
   });
 
   describe("updateCourse", () => {
-    it("should return 401 when course user is undefined", async () => {
+    it("should return 403 when course user is undefined", async () => {
       Course.findById.mockReturnValue({
-        select: jest.fn().mockReturnValue({
-          lean: jest.fn().mockResolvedValue({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({
             _id: "course123",
             user: undefined,
           }),
@@ -82,14 +83,14 @@ describe("Course and Review Ownership Authorization Safety", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
   });
 
   describe("deleteCourse", () => {
-    it("should return 401 when course user is undefined", async () => {
+    it("should return 403 when course user is undefined", async () => {
       Course.findById.mockResolvedValue({
         _id: "course123",
         user: undefined,
@@ -100,17 +101,17 @@ describe("Course and Review Ownership Authorization Safety", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
   });
 
   describe("updateReview", () => {
-    it("should return 401 when review user is undefined", async () => {
+    it("should return 403 when review user is undefined", async () => {
       Review.findById.mockReturnValue({
-        select: jest.fn().mockReturnValue({
-          lean: jest.fn().mockResolvedValue({
+        select: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({
             _id: "review123",
             user: undefined,
           }),
@@ -122,14 +123,14 @@ describe("Course and Review Ownership Authorization Safety", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
   });
 
   describe("deleteReview", () => {
-    it("should return 401 when review user is undefined", async () => {
+    it("should return 403 when review user is undefined", async () => {
       Review.findById.mockResolvedValue({
         _id: "review123",
         user: undefined,
@@ -140,7 +141,7 @@ describe("Course and Review Ownership Authorization Safety", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });

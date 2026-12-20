@@ -1,13 +1,77 @@
-const authController = require("./authController");
-const bootcampsController = require("./bootcampsController");
-const coursesController = require("./coursesController");
-const reviewsController = require("./reviewsController");
-const usersController = require("./usersController");
+const {
+  register,
+  login,
+  logout,
+  getMe,
+  updateDetails,
+  updatePassword,
+  forgotPassword,
+  resetPassword,
+  getCsrfToken,
+} = require("./authController");
+const {
+  getBootcamps,
+  getBootcamp,
+  createBootcamp,
+  creteBootcamp,
+  updateBootcamp,
+  deleteBootcamp,
+  getBootcampsInRadius,
+  bootcampPhotoUpload,
+} = require("./bootcampsController");
+const {
+  getCourses,
+  getCourse,
+  addCourse,
+  updateCourse,
+  deleteCourse,
+} = require("./coursesController");
+const {
+  getReviews,
+  getReview,
+  addReview,
+  updateReview,
+  deleteReview,
+} = require("./reviewsController");
+const {
+  getUsers,
+  getUser,
+  createUser,
+  updateUser,
+  deleteUser,
+} = require("./usersController");
 
 module.exports = {
-  ...authController,
-  ...bootcampsController,
-  ...coursesController,
-  ...reviewsController,
-  ...usersController,
+  register,
+  login,
+  logout,
+  getMe,
+  updateDetails,
+  updatePassword,
+  forgotPassword,
+  resetPassword,
+  getCsrfToken,
+  getBootcamps,
+  getBootcamp,
+  createBootcamp,
+  creteBootcamp,
+  updateBootcamp,
+  deleteBootcamp,
+  getBootcampsInRadius,
+  bootcampPhotoUpload,
+  getCourses,
+  getCourse,
+  addCourse,
+  updateCourse,
+  deleteCourse,
+  getReviews,
+  getReview,
+  addReview,
+  updateReview,
+  deleteReview,
+  getUsers,
+  getUser,
+  createUser,
+  updateUser,
+  deleteUser,
 };

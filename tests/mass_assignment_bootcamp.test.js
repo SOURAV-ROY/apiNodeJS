@@ -1,12 +1,13 @@
-const { updateBootcamp } = require("../controllers/bootcampsController");
-const { Bootcamp } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const { updateBootcamp } = require("../controllers/bootcampsController");
+const { Bootcamp } = require("../models");
 
 describe("Bootcamp Controller - Mass Assignment Security", () => {
   it("should strip user field from req.body when updating a bootcamp", async () => {
@@ -17,8 +18,8 @@ describe("Bootcamp Controller - Mass Assignment Security", () => {
     };
 
     Bootcamp.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(mockBootcamp),
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(mockBootcamp),
       }),
     });
     Bootcamp.findByIdAndUpdate.mockResolvedValue({
@@ -36,10 +37,10 @@ describe("Bootcamp Controller - Mass Assignment Security", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     // Call updateBootcamp and await the inner Promise returned by asyncHandler
     await new Promise((resolve) => {
@@ -50,8 +51,8 @@ describe("Bootcamp Controller - Mass Assignment Security", () => {
 
     expect(Bootcamp.findByIdAndUpdate).toHaveBeenCalledWith(
       "bootcamp123",
-      { name: "Updated Bootcamp Name" },
-      { new: true, runValidators: true },
+      { name: "Updated Bootcamp Name", slug: "updated-bootcamp-name" },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

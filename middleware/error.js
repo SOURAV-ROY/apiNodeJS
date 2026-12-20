@@ -4,7 +4,7 @@ const errorHandler = (err, req, res, next) => {
   let error = { ...err };
   error.message = err.message;
 
-  // Log for Elastic APM / Grafana
+  // Log for Elastic APM / Grafana (stack stays server-side only)
   const logEntry = {
     timestamp: new Date().toISOString(),
     level: "error",
@@ -22,28 +22,47 @@ const errorHandler = (err, req, res, next) => {
   console.error(JSON.stringify(logEntry));
 
   if (err.name === "CastError") {
-    // const message = `Resource Not Found with ID Of ${err.value}`;
-    const message = "Resource Not Found";
-    error = new ErrorResponse(message, 404);
+    error = new ErrorResponse("Resource Not Found", 404);
   }
 
-  //Mongoose Duplicate Key Error ****************************************
+  // Mongoose Duplicate Key Error ****************************************
   if (err.code === 11000) {
-    const message = "Duplicate field value entered";
-    error = new ErrorResponse(message, 400);
+    error = new ErrorResponse("Duplicate field value entered", 400);
   }
 
-  //Mongoose Validation Error *******************************************
+  // Mongoose Validation Error *******************************************
   if (err.name === "ValidationError") {
     const message = Object.values(err.errors).map((val) => val.message);
     error = new ErrorResponse(message, 400);
   }
 
-  res.status(error.statusCode || 500).json({
+  // Malformed JSON request body
+  if (
+    err instanceof SyntaxError &&
+    (err.status === 400 || err.statusCode === 400) &&
+    "body" in err
+  ) {
+    error = new ErrorResponse("Invalid JSON payload", 400);
+  }
+
+  // Payload too large (body-parser or express-fileupload)
+  if (
+    err.status === 413 ||
+    err.statusCode === 413 ||
+    err.type === "entity.too.large"
+  ) {
+    error = new ErrorResponse("Payload too large", 413);
+  }
+
+  const response = {
     success: false,
     error: error.errors || error.message || "Server error",
-    source: error.source,
-  });
+  };
+  if (error.source !== null && error.source !== undefined) {
+    response.source = error.source;
+  }
+
+  res.status(error.statusCode || 500).json(response);
 };
 
 module.exports = errorHandler;

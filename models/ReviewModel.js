@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const chalk = require("chalk");
 
 const ReviewSchema = new mongoose.Schema(
   {
@@ -18,12 +19,11 @@ const ReviewSchema = new mongoose.Schema(
       max: 10,
       required: [true, "Please Add A Rating between 1 and 10"],
     },
-    // Performance optimization: Index foreign keys to avoid full collection scans on queries filtering by bootcamp or user
+    // Indexed via compound unique index { bootcamp: 1, user: 1 } prefix below
     bootcamp: {
       type: mongoose.Schema.ObjectId,
       ref: "Bootcamp",
       required: true,
-      index: true,
     },
     user: {
       type: mongoose.Schema.ObjectId,
@@ -37,12 +37,15 @@ const ReviewSchema = new mongoose.Schema(
   },
 );
 
-//Prevent user from submitting more than one review per bootcamp ******
+// Prevent user from submitting more than one review per bootcamp ******
 ReviewSchema.index({ bootcamp: 1, user: 1 }, { unique: true });
+ReviewSchema.index({ createdAt: -1 });
 
-//Static method to get avg rating and save  ********
+// Static method to get avg rating and save ********
 ReviewSchema.statics.getAverageRating = async function (bootcampId) {
-  console.log("Calculate Average Rating...".rainbow.bold);
+  if (process.env.NODE_ENV !== "test") {
+    console.log(chalk.cyan.bold("Calculate Average Rating..."));
+  }
 
   const obj = await this.aggregate([
     {
@@ -55,12 +58,10 @@ ReviewSchema.statics.getAverageRating = async function (bootcampId) {
       },
     },
   ]);
-  console.log(obj);
 
   try {
     if (obj.length) {
       await this.model("Bootcamp").findByIdAndUpdate(bootcampId, {
-        // averageRating: obj[0].averageRating
         averageRating:
           Math.round((obj[0].averageRating + Number.EPSILON) * 1000) / 1000,
       });
@@ -71,11 +72,11 @@ ReviewSchema.statics.getAverageRating = async function (bootcampId) {
       });
     }
   } catch (errors) {
-    console.log(errors);
+    console.error("Failed to update bootcamp averageRating:", errors.message);
   }
 };
 
-//Call AverageCost After Add Course **********************
+// Call AverageRating After Add Review **********************
 ReviewSchema.post("save", function () {
   return this.constructor.getAverageRating(this.bootcamp);
 });

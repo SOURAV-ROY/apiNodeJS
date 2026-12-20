@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const chalk = require("chalk");
 
 const CourseSchema = new mongoose.Schema(
   {
@@ -47,13 +48,13 @@ const CourseSchema = new mongoose.Schema(
   },
 );
 
-// Course.goFish()
-// const courses = Course.find();
-// courses.goFish();
+CourseSchema.index({ createdAt: -1 });
 
-//Static method to get avg of course tuition ********
+// Static method to get avg of course tuition ********
 CourseSchema.statics.getAverageCost = async function (bootcampId) {
-  console.log("Calculate Average Cost...".blue);
+  if (process.env.NODE_ENV !== "test") {
+    console.log(chalk.blue("Calculate Average Cost..."));
+  }
 
   const obj = await this.aggregate([
     {
@@ -66,7 +67,6 @@ CourseSchema.statics.getAverageCost = async function (bootcampId) {
       },
     },
   ]);
-  console.log(obj);
 
   try {
     if (obj.length) {
@@ -80,7 +80,7 @@ CourseSchema.statics.getAverageCost = async function (bootcampId) {
       });
     }
   } catch (errors) {
-    console.log(errors);
+    console.error("Failed to update bootcamp averageCost:", errors.message);
   }
 };
 

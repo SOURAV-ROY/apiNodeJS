@@ -1,29 +1,30 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  User: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
 const { getMe, updateDetails } = require("../controllers/authController");
 const { User } = require("../models");
 const ErrorResponse = require("../utils/ErrorResponse");
 
-jest.mock("../models", () => ({
-  User: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
-
 describe("authController - Missing User Security Checks", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("getMe", () => {
     it("should return a 404 ErrorResponse when user is not found in getMe", async () => {
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue(null),
+        lean: vi.fn().mockResolvedValue(null),
       };
       User.findById.mockReturnValue(mockQuery);
 
       const req = { user: { id: "missinguser123" } };
       const res = {};
-      const next = jest.fn();
+      const next = vi.fn();
 
       await getMe(req, res, next);
 
@@ -46,14 +47,14 @@ describe("authController - Missing User Security Checks", () => {
         body: { name: "New Name" },
       };
       const res = {};
-      const next = jest.fn();
+      const next = vi.fn();
 
       await updateDetails(req, res, next);
 
       expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
         "missinguser123",
         { name: "New Name" },
-        { new: true, runValidators: true },
+        { returnDocument: "after", runValidators: true },
       );
       expect(next).toHaveBeenCalledWith(expect.any(ErrorResponse));
 

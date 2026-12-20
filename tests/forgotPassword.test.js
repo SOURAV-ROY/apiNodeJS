@@ -4,11 +4,11 @@ const { User } = require("../models");
 
 describe("Forgot Password Endpoint Security", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("should return generic success message when email is not registered (prevent email enumeration)", async () => {
-    jest.spyOn(User, "findOne").mockResolvedValue(null);
+    vi.spyOn(User, "findOne").mockResolvedValue(null);
 
     const agent = request.agent(app);
     const csrfRes = await agent.get("/api/v1/auth/csrf-token");

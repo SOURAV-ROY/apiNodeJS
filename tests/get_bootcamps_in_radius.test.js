@@ -1,18 +1,18 @@
-const { geocoder } = require("../utils");
-const { Bootcamp, User } = require("../models");
-
-jest.mock("../utils/geocoder", () => ({
-  geocode: jest.fn(),
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../utils/geocoder", () => ({
+  geocode: vi.fn(),
 }));
-
-jest.mock("../models", () => ({
+mockCjs(__filename, "../models", () => ({
   Bootcamp: {
-    find: jest.fn(),
+    find: vi.fn(),
   },
   User: {
-    findById: jest.fn(),
+    findById: vi.fn(),
   },
 }));
+
+const { geocoder } = require("../utils");
+const { Bootcamp, User } = require("../models");
 
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
 const { getMe } = require("../controllers/authController");
@@ -26,14 +26,14 @@ describe("Security Fixes Tests", () => {
       user: { id: "user123" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("getBootcampsInRadius", () => {
@@ -46,7 +46,7 @@ describe("Security Fixes Tests", () => {
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
           statusCode: 404,
-          message: "No location found for zipcode 02118",
+          message: "No location found for provided zipcode 02118",
         }),
       );
     });
@@ -60,7 +60,7 @@ describe("Security Fixes Tests", () => {
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
           statusCode: 404,
-          message: "No location found for zipcode 02118",
+          message: "No location found for provided zipcode 02118",
         }),
       );
     });
@@ -71,7 +71,7 @@ describe("Security Fixes Tests", () => {
       ]);
 
       Bootcamp.find.mockImplementation(() => ({
-        lean: jest.fn().mockResolvedValue([{ name: "Test Bootcamp" }]),
+        lean: vi.fn().mockResolvedValue([{ name: "Test Bootcamp" }]),
       }));
 
       getBootcampsInRadius(req, res, next);
@@ -89,7 +89,7 @@ describe("Security Fixes Tests", () => {
   describe("getMe", () => {
     it("should return 404 ErrorResponse when user is not found in database", async () => {
       User.findById.mockImplementation(() => ({
-        lean: jest.fn().mockResolvedValue(null),
+        lean: vi.fn().mockResolvedValue(null),
       }));
 
       getMe(req, res, next);

@@ -12,7 +12,7 @@ describe("Bootcamp Routes", () => {
   const testUser = {
     name: "Publisher User",
     email: `publisher_${Date.now()}@example.com`,
-    password: "password123",
+    password: "Password123!",
     role: "publisher",
   };
 

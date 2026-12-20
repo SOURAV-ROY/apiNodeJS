@@ -1,22 +1,19 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../utils", (getActual) => ({
+  ...getActual(),
+  geocoder: {
+    geocode: vi.fn(),
+  },
+}));
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    find: vi.fn(),
+  },
+}));
+
 const { geocoder } = require("../utils");
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
 const { Bootcamp } = require("../models");
-
-jest.mock("../utils", () => {
-  const actualUtils = jest.requireActual("../utils");
-  return {
-    ...actualUtils,
-    geocoder: {
-      geocode: jest.fn(),
-    },
-  };
-});
-
-jest.mock("../models", () => ({
-  Bootcamp: {
-    find: jest.fn(),
-  },
-}));
 
 describe("Bootcamp Geocoder Radius Security Check", () => {
   let req, res, next;
@@ -26,14 +23,14 @@ describe("Bootcamp Geocoder Radius Security Check", () => {
       params: { zipcode: "00000", distance: "10" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should return 404 ErrorResponse via next() when geocoder returns empty array", async () => {
@@ -46,7 +43,7 @@ describe("Bootcamp Geocoder Radius Security Check", () => {
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 404,
-        message: "No location found for zipcode 00000",
+        message: "No location found for provided zipcode 00000",
       }),
     );
   });
@@ -61,7 +58,7 @@ describe("Bootcamp Geocoder Radius Security Check", () => {
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 404,
-        message: "No location found for zipcode 00000",
+        message: "No location found for provided zipcode 00000",
       }),
     );
   });
@@ -70,7 +67,7 @@ describe("Bootcamp Geocoder Radius Security Check", () => {
     geocoder.geocode.mockResolvedValue([
       { latitude: 42.3601, longitude: -71.0589 },
     ]);
-    const mockLean = jest.fn().mockResolvedValue([{ _id: "bc1" }]);
+    const mockLean = vi.fn().mockResolvedValue([{ _id: "bc1" }]);
     Bootcamp.find.mockReturnValue({ lean: mockLean });
 
     getBootcampsInRadius(req, res, next);

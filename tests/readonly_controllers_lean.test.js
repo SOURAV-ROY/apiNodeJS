@@ -3,8 +3,6 @@ const { getCourse, getCourses } = require("../controllers/coursesController");
 const { getReview, getReviews } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
 
-jest.mock("../models");
-
 describe("Read-Only Controllers - Mongoose .lean() Optimization", () => {
   let req;
   let res;
@@ -15,22 +13,22 @@ describe("Read-Only Controllers - Mongoose .lean() Optimization", () => {
       params: { id: "123456789012345678901234", bootcampId: "bootcamp123" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   describe("getBootcamp", () => {
     it("should call .lean() when querying bootcamp by id", async () => {
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "123456789012345678901234",
           name: "Test Bootcamp",
         }),
       };
-      Bootcamp.findById.mockReturnValue(mockQuery);
+      vi.spyOn(Bootcamp, "findById").mockReturnValue(mockQuery);
 
       await getBootcamp(req, res, next);
 
@@ -49,12 +47,12 @@ describe("Read-Only Controllers - Mongoose .lean() Optimization", () => {
   describe("getCourse", () => {
     it("should call .lean() when querying course by id", async () => {
       const mockQuery = {
-        populate: jest.fn().mockReturnThis(),
-        lean: jest
+        populate: vi.fn().mockReturnThis(),
+        lean: vi
           .fn()
           .mockResolvedValue({ _id: "course123", title: "Test Course" }),
       };
-      Course.findById.mockReturnValue(mockQuery);
+      vi.spyOn(Course, "findById").mockReturnValue(mockQuery);
 
       await getCourse(req, res, next);
 
@@ -75,11 +73,11 @@ describe("Read-Only Controllers - Mongoose .lean() Optimization", () => {
   describe("getCourses by bootcampId", () => {
     it("should call .lean() when querying courses for a bootcamp", async () => {
       const mockQuery = {
-        lean: jest
+        lean: vi
           .fn()
           .mockResolvedValue([{ _id: "course1", title: "Course 1" }]),
       };
-      Course.find.mockReturnValue(mockQuery);
+      vi.spyOn(Course, "find").mockReturnValue(mockQuery);
 
       await getCourses(req, res, next);
 
@@ -97,12 +95,12 @@ describe("Read-Only Controllers - Mongoose .lean() Optimization", () => {
   describe("getReview", () => {
     it("should call .lean() when querying review by id", async () => {
       const mockQuery = {
-        populate: jest.fn().mockReturnThis(),
-        lean: jest
+        populate: vi.fn().mockReturnThis(),
+        lean: vi
           .fn()
           .mockResolvedValue({ _id: "review123", title: "Test Review" }),
       };
-      Review.findById.mockReturnValue(mockQuery);
+      vi.spyOn(Review, "findById").mockReturnValue(mockQuery);
 
       await getReview(req, res, next);
 
@@ -123,11 +121,11 @@ describe("Read-Only Controllers - Mongoose .lean() Optimization", () => {
   describe("getReviews by bootcampId", () => {
     it("should call .lean() when querying reviews for a bootcamp", async () => {
       const mockQuery = {
-        lean: jest
+        lean: vi
           .fn()
           .mockResolvedValue([{ _id: "review1", title: "Review 1" }]),
       };
-      Review.find.mockReturnValue(mockQuery);
+      vi.spyOn(Review, "find").mockReturnValue(mockQuery);
 
       await getReviews(req, res, next);
 

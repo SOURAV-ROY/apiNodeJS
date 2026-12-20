@@ -1,13 +1,14 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    find: vi.fn(),
+  },
+}));
+
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
 const { Bootcamp } = require("../models");
 const { geocoder } = require("../utils");
 const ErrorResponse = require("../utils/ErrorResponse");
-
-jest.mock("../models", () => ({
-  Bootcamp: {
-    find: jest.fn(),
-  },
-}));
 
 describe("Bootcamp Radius Geocode Security", () => {
   let req, res, next;
@@ -20,15 +21,15 @@ describe("Bootcamp Radius Geocode Security", () => {
       },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   it("should return 404 ErrorResponse and not throw TypeError when geocoder returns empty array", async () => {
-    jest.spyOn(geocoder, "geocode").mockResolvedValue([]);
+    vi.spyOn(geocoder, "geocode").mockResolvedValue([]);
 
     await new Promise((resolve) => {
       next.mockImplementation(() => resolve());
@@ -46,7 +47,7 @@ describe("Bootcamp Radius Geocode Security", () => {
   });
 
   it("should return 404 ErrorResponse and not throw TypeError when geocoder returns null or undefined", async () => {
-    jest.spyOn(geocoder, "geocode").mockResolvedValue(null);
+    vi.spyOn(geocoder, "geocode").mockResolvedValue(null);
 
     await new Promise((resolve) => {
       next.mockImplementation(() => resolve());
@@ -63,7 +64,7 @@ describe("Bootcamp Radius Geocode Security", () => {
   });
 
   it("should query bootcamps and return results when geocoder returns valid coordinates", async () => {
-    jest.spyOn(geocoder, "geocode").mockResolvedValue([
+    vi.spyOn(geocoder, "geocode").mockResolvedValue([
       {
         latitude: 42.3601,
         longitude: -71.0589,
@@ -72,7 +73,7 @@ describe("Bootcamp Radius Geocode Security", () => {
 
     const mockBootcamps = [{ _id: "b1", name: "Boston Bootcamp" }];
     const mockQuery = {
-      lean: jest.fn().mockResolvedValue(mockBootcamps),
+      lean: vi.fn().mockResolvedValue(mockBootcamps),
     };
     Bootcamp.find.mockReturnValue(mockQuery);
 

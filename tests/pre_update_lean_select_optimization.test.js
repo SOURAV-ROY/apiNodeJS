@@ -1,19 +1,20 @@
-const { Bootcamp, Course, Review } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
   Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
   Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const { Bootcamp, Course, Review } = require("../models");
 
 const {
   updateBootcamp,
@@ -32,20 +33,20 @@ describe("Pre-Update Authorization Query Optimization (.select('user').lean())",
       body: { name: "Updated Name" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   describe("updateBootcamp", () => {
     it("should chain .select('user').lean() when querying bootcamp for ownership check", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "60d5ec49f1b2c80015f8e001",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Bootcamp.findById.mockReturnValue({ select: mockSelect });
       Bootcamp.findByIdAndUpdate.mockResolvedValue({
         _id: "60d5ec49f1b2c80015f8e001",
@@ -55,7 +56,9 @@ describe("Pre-Update Authorization Query Optimization (.select('user').lean())",
       updateBootcamp(req, res, next);
       await new Promise(setImmediate);
 
-      expect(Bootcamp.findById).toHaveBeenCalledWith("60d5ec49f1b2c80015f8e001");
+      expect(Bootcamp.findById).toHaveBeenCalledWith(
+        "60d5ec49f1b2c80015f8e001",
+      );
       expect(mockSelect).toHaveBeenCalledWith("user");
       expect(mockLean).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);
@@ -64,11 +67,11 @@ describe("Pre-Update Authorization Query Optimization (.select('user').lean())",
 
   describe("bootcampPhotoUpload", () => {
     it("should chain .select('user').lean() when querying bootcamp for ownership check", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "60d5ec49f1b2c80015f8e001",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Bootcamp.findById.mockReturnValue({ select: mockSelect });
 
       req.files = {
@@ -76,14 +79,16 @@ describe("Pre-Update Authorization Query Optimization (.select('user').lean())",
           name: "test.jpg",
           mimetype: "image/jpeg",
           size: 1000,
-          mv: jest.fn((path, cb) => cb(null)),
+          mv: vi.fn().mockResolvedValue(undefined),
         },
       };
 
       bootcampPhotoUpload(req, res, next);
       await new Promise(setImmediate);
 
-      expect(Bootcamp.findById).toHaveBeenCalledWith("60d5ec49f1b2c80015f8e001");
+      expect(Bootcamp.findById).toHaveBeenCalledWith(
+        "60d5ec49f1b2c80015f8e001",
+      );
       expect(mockSelect).toHaveBeenCalledWith("user");
       expect(mockLean).toHaveBeenCalled();
     });
@@ -91,11 +96,11 @@ describe("Pre-Update Authorization Query Optimization (.select('user').lean())",
 
   describe("updateCourse", () => {
     it("should chain .select('user').lean() when querying course for ownership check", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "course123",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Course.findById.mockReturnValue({ select: mockSelect });
       Course.findByIdAndUpdate.mockResolvedValue({
         _id: "course123",
@@ -114,11 +119,11 @@ describe("Pre-Update Authorization Query Optimization (.select('user').lean())",
 
   describe("updateReview", () => {
     it("should chain .select('user').lean() when querying review for ownership check", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "review123",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Review.findById.mockReturnValue({ select: mockSelect });
       Review.findByIdAndUpdate.mockResolvedValue({
         _id: "review123",

@@ -1,11 +1,12 @@
-const { getMe } = require("../controllers/authController");
-const { User } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   User: {
-    findById: jest.fn(),
+    findById: vi.fn(),
   },
 }));
+
+const { getMe } = require("../controllers/authController");
+const { User } = require("../models");
 
 describe("authController.getMe .lean() optimization", () => {
   it("should chain .lean() when fetching user profile in getMe", async () => {
@@ -15,17 +16,17 @@ describe("authController.getMe .lean() optimization", () => {
       email: "john@example.com",
     };
 
-    const mockLean = jest.fn().mockResolvedValue(mockUser);
+    const mockLean = vi.fn().mockResolvedValue(mockUser);
     User.findById.mockReturnValue({
       lean: mockLean,
     });
 
     const req = { user: { id: "user123" } };
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getMe(req, res, next);
 
@@ -40,12 +41,12 @@ describe("authController.getMe .lean() optimization", () => {
 
   it("should return 404 ErrorResponse when user document is not found", async () => {
     User.findById.mockReturnValue({
-      lean: jest.fn().mockResolvedValue(null),
+      lean: vi.fn().mockResolvedValue(null),
     });
 
     const req = { user: { id: "user123" } };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getMe(req, res, next);
 

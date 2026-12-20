@@ -1,14 +1,16 @@
+const { mockCjs, resetCjsConsumers } = require("./helpers/cjsMock");
+
 const mockStoreInstance = {
-  get: jest.fn(),
-  set: jest.fn(),
-  destroy: jest.fn(),
-  on: jest.fn(),
-  close: jest.fn(),
+  get: vi.fn(),
+  set: vi.fn(),
+  destroy: vi.fn(),
+  on: vi.fn(),
+  close: vi.fn(),
 };
 
-const mockCreate = jest.fn().mockReturnValue(mockStoreInstance);
+const mockCreate = vi.fn().mockReturnValue(mockStoreInstance);
 
-jest.mock("connect-mongo", () => ({
+mockCjs(__filename, "connect-mongo", () => ({
   create: mockCreate,
   MongoStore: {
     create: mockCreate,
@@ -18,13 +20,18 @@ jest.mock("connect-mongo", () => ({
   },
 }));
 
-jest.mock("../db", () => jest.fn().mockResolvedValue(true));
+const fakeClient = { db: vi.fn() };
+mockCjs(__filename, "../db", () =>
+  vi.fn().mockResolvedValue({
+    connection: { getClient: () => fakeClient },
+  }),
+);
 
 describe("Production Session Store Configuration", () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    jest.resetModules();
+    resetCjsConsumers();
     process.env = { ...originalEnv };
     mockCreate.mockClear();
   });
@@ -40,15 +47,15 @@ describe("Production Session Store Configuration", () => {
     process.env.JWT_SECRET = "production_jwt_secret_32_characters_long!";
     process.env.MONGO_URI = "mongodb://127.0.0.1:27017/bnodeapi_test";
 
-    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     // Import app under production env
     require("../index");
 
-    // Verify MongoStore.create was called with the production MONGO_URI
+    // Verify MongoStore.create reuses Mongoose client pool via clientPromise
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        mongoUrl: "mongodb://127.0.0.1:27017/bnodeapi_test",
+        clientPromise: expect.any(Promise),
         collectionName: "sessions",
       }),
     );
@@ -70,7 +77,7 @@ describe("Production Session Store Configuration", () => {
 
   it("should enforce MONGO_URI in production mode", () => {
     const dotenv = require("dotenv");
-    dotenv.config = jest.fn();
+    const configSpy = vi.spyOn(dotenv, "config").mockReturnValue({});
 
     process.env.NODE_ENV = "production";
     process.env.SESSION_SECRET =
@@ -78,8 +85,12 @@ describe("Production Session Store Configuration", () => {
     process.env.JWT_SECRET = "production_jwt_secret_32_characters_long!";
     delete process.env.MONGO_URI;
 
-    expect(() => {
-      require("../index");
-    }).toThrow(/MONGO_URI/);
+    try {
+      expect(() => {
+        require("../index");
+      }).toThrow(/MONGO_URI/);
+    } finally {
+      configSpy.mockRestore();
+    }
   });
 });

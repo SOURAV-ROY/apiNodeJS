@@ -1,19 +1,20 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn().mockResolvedValue({}),
+  },
+}));
+
 const { bootcampPhotoUpload } = require("../controllers/bootcampsController");
 const { Bootcamp } = require("../models");
 const ErrorResponse = require("../utils/ErrorResponse");
-
-jest.mock("../models", () => ({
-  Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn().mockResolvedValue({}),
-  },
-}));
 
 describe("Bootcamp Photo Upload File Extension Validation", () => {
   let req, res, next;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     req = {
       params: { id: "60d5ec49f1b2c80015f8e001" },
       user: {
@@ -24,16 +25,16 @@ describe("Bootcamp Photo Upload File Extension Validation", () => {
       files: null,
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   it("should reject files with invalid extensions (e.g. .php, .html, .svg) even if mimetype is image/png", async () => {
     Bootcamp.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "60d5ec49f1b2c80015f8e001",
           user: { toString: () => "5d7a514b5d2c12c7449be042" },
         }),
@@ -61,15 +62,15 @@ describe("Bootcamp Photo Upload File Extension Validation", () => {
 
   it("should accept valid image extension .png", async () => {
     Bootcamp.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "60d5ec49f1b2c80015f8e001",
           user: { toString: () => "5d7a514b5d2c12c7449be042" },
         }),
       }),
     });
 
-    const fileMoveMock = jest.fn((dest, cb) => cb(null));
+    const fileMoveMock = vi.fn().mockResolvedValue(undefined);
     req.files = {
       file: {
         name: "test_image.png",
@@ -93,15 +94,15 @@ describe("Bootcamp Photo Upload File Extension Validation", () => {
 
   it("should sanitize file name to prevent path traversal when bootcamp _id or ext contains path traversal sequences", async () => {
     Bootcamp.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "../../../etc/passwd",
           user: { toString: () => "5d7a514b5d2c12c7449be042" },
         }),
       }),
     });
 
-    const fileMoveMock = jest.fn((dest, cb) => cb(null));
+    const fileMoveMock = vi.fn().mockResolvedValue(undefined);
     req.files = {
       file: {
         name: "test.png",
@@ -126,8 +127,8 @@ describe("Bootcamp Photo Upload File Extension Validation", () => {
 
   it("should return 400 ErrorResponse when req.files exists but req.files.file is missing", async () => {
     Bootcamp.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "60d5ec49f1b2c80015f8e001",
           user: { toString: () => "5d7a514b5d2c12c7449be042" },
         }),

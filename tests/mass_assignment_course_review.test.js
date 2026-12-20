@@ -1,21 +1,22 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  Course: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Review: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
 const { updateCourse } = require("../controllers/coursesController");
 const { updateReview } = require("../controllers/reviewsController");
 const { Course, Review } = require("../models");
 
-jest.mock("../models", () => ({
-  Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
-
 describe("Mass Assignment Security - Courses and Reviews", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should strip user and bootcamp fields from req.body when updating a course", async () => {
@@ -27,8 +28,8 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     };
 
     Course.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(mockCourse),
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(mockCourse),
       }),
     });
     Course.findByIdAndUpdate.mockResolvedValue({
@@ -47,10 +48,10 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -61,7 +62,7 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     expect(Course.findByIdAndUpdate).toHaveBeenCalledWith(
       "course123",
       { title: "Updated Course Title" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -75,8 +76,8 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     };
 
     Review.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(mockReview),
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(mockReview),
       }),
     });
     Review.findByIdAndUpdate.mockResolvedValue({
@@ -95,10 +96,10 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -109,7 +110,7 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     expect(Review.findByIdAndUpdate).toHaveBeenCalledWith(
       "review123",
       { title: "Updated Review Title" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

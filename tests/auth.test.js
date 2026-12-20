@@ -10,7 +10,7 @@ describe("Auth Routes", () => {
   const testUser = {
     name: "Test User",
     email: `testuser_${Date.now()}@example.com`,
-    password: "password123",
+    password: "Password123!",
     role: "user",
   };
   let csrfToken;
@@ -44,7 +44,7 @@ describe("Auth Routes", () => {
       .send({
         name: "Test Publisher",
         email: publisherEmail,
-        password: "password123",
+        password: "Password123!",
         role: "publisher",
       });
     expect(res.statusCode).toEqual(200);

@@ -1,4 +1,4 @@
-require("colors");
+const chalk = require("chalk");
 const NodeGeocoder = require("node-geocoder");
 
 const options = {
@@ -8,15 +8,20 @@ const options = {
   formatter: null,
 };
 
-console.log(`Geocoder initialized with provider: ${options.provider}`);
+if (process.env.NODE_ENV !== "test") {
+  console.log(`Geocoder initialized with provider: ${options.provider}`);
+}
 
 const geocoder = NodeGeocoder(options);
 
 // Providers such as LocationIQ rate limit aggressively, which makes a burst of
 // geocode calls (e.g. seeding) return zero results. Serialize calls and retry.
 const REQUEST_GAP_MS = 600;
+const REQUEST_TIMEOUT_MS = 8000;
 const MAX_ATTEMPTS = 3;
 const MAX_RETRY_DELAY_MS = 5000;
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const CACHE_MAX_ENTRIES = 500;
 
 // Failures worth retrying: rate limits, timeouts, gateway/server errors and
 // transient socket/DNS problems. Anything else is permanent.
@@ -32,9 +37,47 @@ const TRANSIENT_CODES = new Set([
 ]);
 
 let queue = Promise.resolve();
+const geocodeCache = new Map();
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const retryDelay = (attempt) =>
   Math.min(REQUEST_GAP_MS * attempt, MAX_RETRY_DELAY_MS);
+
+const withTimeout = (promise, ms) => {
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`Geocode request timed out after ${ms}ms`);
+      err.code = "ETIMEDOUT";
+      reject(err);
+    }, ms);
+    if (typeof timer.unref === "function") timer.unref();
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() =>
+    clearTimeout(timer),
+  );
+};
+
+const getCached = (key) => {
+  const entry = geocodeCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    geocodeCache.delete(key);
+    return null;
+  }
+  // Refresh insertion order for simple LRU behavior
+  geocodeCache.delete(key);
+  geocodeCache.set(key, entry);
+  return entry.value;
+};
+
+const setCached = (key, value) => {
+  if (geocodeCache.size >= CACHE_MAX_ENTRIES) {
+    const oldestKey = geocodeCache.keys().next().value;
+    geocodeCache.delete(oldestKey);
+  }
+  geocodeCache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+};
 
 const isTransient = (error) => {
   if (!error) return false;
@@ -49,12 +92,31 @@ const isTransient = (error) => {
 };
 
 const geocode = (address) => {
+  const normalizedKey =
+    typeof address === "string" ? address.trim().toLowerCase() : "";
+
+  if (normalizedKey) {
+    const cached = getCached(normalizedKey);
+    if (cached) {
+      return Promise.resolve(cached);
+    }
+  }
+
   const task = queue.then(async () => {
+    // Re-check cache in case an earlier queued call populated the same key
+    if (normalizedKey) {
+      const cached = getCached(normalizedKey);
+      if (cached) return cached;
+    }
+
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       let results;
 
       try {
-        results = await geocoder.geocode(address);
+        results = await withTimeout(
+          geocoder.geocode(address),
+          REQUEST_TIMEOUT_MS,
+        );
       } catch (error) {
         // Permanent errors (and exhausted transient retries) are surfaced as
         // distinct failures instead of being turned into an empty result.
@@ -63,15 +125,20 @@ const geocode = (address) => {
         }
 
         console.warn(
-          `Geocode attempt ${attempt}/${MAX_ATTEMPTS} failed (${
-            error.code || error.status || error.message
-          }) for "${address}" -> retrying`.yellow,
+          chalk.yellow(
+            `Geocode attempt ${attempt}/${MAX_ATTEMPTS} failed (${
+              error.code || error.status || error.message
+            }) for "${address}" -> retrying`,
+          ),
         );
         await sleep(retryDelay(attempt));
         continue;
       }
 
       if (results && results.length) {
+        if (normalizedKey) {
+          setCached(normalizedKey, results);
+        }
         // Hold the gap before releasing the queue so the next queued request
         // cannot start sooner than REQUEST_GAP_MS after this one.
         await sleep(REQUEST_GAP_MS);
@@ -80,8 +147,9 @@ const geocode = (address) => {
 
       if (attempt < MAX_ATTEMPTS) {
         console.warn(
-          `Geocode attempt ${attempt}/${MAX_ATTEMPTS} returned no result for "${address}"`
-            .yellow,
+          chalk.yellow(
+            `Geocode attempt ${attempt}/${MAX_ATTEMPTS} returned no result for "${address}"`,
+          ),
         );
         await sleep(retryDelay(attempt));
       }
@@ -94,4 +162,8 @@ const geocode = (address) => {
   return task;
 };
 
-module.exports = { geocode };
+const clearGeocodeCache = () => {
+  geocodeCache.clear();
+};
+
+module.exports = { geocode, clearGeocodeCache };

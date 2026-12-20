@@ -1,8 +1,6 @@
 const { updateUser } = require("../controllers/usersController");
 const { User } = require("../models");
 
-jest.mock("../models/UserModel");
-
 describe("Admin Self-Demotion Prevention", () => {
   let req, res, next;
 
@@ -13,18 +11,19 @@ describe("Admin Self-Demotion Prevention", () => {
       body: {},
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("should prevent admin from demoting their own role to 'user' or 'publisher'", async () => {
     req.body = { role: "user" };
+    vi.spyOn(User, "findByIdAndUpdate");
 
     await updateUser(req, res, next);
 
@@ -40,7 +39,7 @@ describe("Admin Self-Demotion Prevention", () => {
   it("should allow admin to update another user's role", async () => {
     req.params.id = "user456";
     req.body = { role: "publisher" };
-    User.findByIdAndUpdate.mockResolvedValue({
+    vi.spyOn(User, "findByIdAndUpdate").mockResolvedValue({
       _id: "user456",
       role: "publisher",
     });
@@ -52,7 +51,7 @@ describe("Admin Self-Demotion Prevention", () => {
       "user456",
       { role: "publisher" },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -65,7 +64,7 @@ describe("Admin Self-Demotion Prevention", () => {
 
   it("should allow admin to update their own non-role fields (e.g., name)", async () => {
     req.body = { name: "New Admin Name" };
-    User.findByIdAndUpdate.mockResolvedValue({
+    vi.spyOn(User, "findByIdAndUpdate").mockResolvedValue({
       _id: "admin123",
       name: "New Admin Name",
       role: "admin",
@@ -78,7 +77,7 @@ describe("Admin Self-Demotion Prevention", () => {
       "admin123",
       { name: "New Admin Name" },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );

@@ -1,17 +1,18 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  User: {
+    findById: vi.fn(),
+  },
+}));
+
 const { updatePassword } = require("../controllers/authController");
 const { User } = require("../models");
 const ErrorResponse = require("../utils/ErrorResponse");
 
-jest.mock("../models", () => ({
-  User: {
-    findById: jest.fn(),
-  },
-}));
-
 describe("updatePassword - Missing User Security Check", () => {
   it("should return a 404 ErrorResponse when user document is not found", async () => {
     const mockQuery = {
-      select: jest.fn().mockResolvedValue(null),
+      select: vi.fn().mockResolvedValue(null),
     };
     User.findById.mockReturnValue(mockQuery);
 
@@ -23,7 +24,7 @@ describe("updatePassword - Missing User Security Check", () => {
       },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await updatePassword(req, res, next);
 
