@@ -4,16 +4,16 @@ describe("advancedResults middleware query sanitization", () => {
   it("should sanitize direct NoSQL query operators ($where, $gt) from query params", async () => {
     // Mock model with chainable methods
     const mockModel = {
-      find: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      populate: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      sort: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      countDocuments: jest.fn().mockResolvedValue(0),
-      exec: jest.fn().mockResolvedValue([]),
+      find: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      countDocuments: vi.fn().mockResolvedValue(0),
+      exec: vi.fn().mockResolvedValue([]),
     };
 
     mockModel.then = (resolve) => resolve([]);
@@ -27,7 +27,7 @@ describe("advancedResults middleware query sanitization", () => {
     };
 
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     const middleware = advancedResults(mockModel);
     await middleware(req, res, next);
@@ -42,16 +42,16 @@ describe("advancedResults middleware query sanitization", () => {
 
   it("should allow legitimate query filtering with non-dollar comparison syntax (gt, gte, lt, lte, in)", async () => {
     const mockModel = {
-      find: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      populate: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      sort: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      countDocuments: jest.fn().mockResolvedValue(0),
-      exec: jest.fn().mockResolvedValue([]),
+      find: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      countDocuments: vi.fn().mockResolvedValue(0),
+      exec: vi.fn().mockResolvedValue([]),
     };
 
     mockModel.then = (resolve) => resolve([]);
@@ -63,7 +63,7 @@ describe("advancedResults middleware query sanitization", () => {
     };
 
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     const middleware = advancedResults(mockModel);
     await middleware(req, res, next);
@@ -76,15 +76,15 @@ describe("advancedResults middleware query sanitization", () => {
 
   it("should pass parsedQuery filter to countDocuments", async () => {
     const mockModel = {
-      find: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      populate: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      sort: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      countDocuments: jest.fn().mockResolvedValue(10),
+      find: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      countDocuments: vi.fn().mockResolvedValue(10),
     };
 
     mockModel.then = (resolve) => resolve([{ id: 1 }]);
@@ -96,7 +96,7 @@ describe("advancedResults middleware query sanitization", () => {
     };
 
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     const middleware = advancedResults(mockModel);
     await middleware(req, res, next);
@@ -111,14 +111,14 @@ describe("advancedResults middleware query sanitization", () => {
 
   it("should invoke lean() on the Mongoose query to bypass document hydration for performance", async () => {
     const mockModel = {
-      find: jest.fn().mockReturnThis(),
-      populate: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      sort: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      countDocuments: jest.fn().mockResolvedValue(1),
+      find: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      countDocuments: vi.fn().mockResolvedValue(1),
     };
 
     mockModel.then = (resolve) =>
@@ -126,7 +126,7 @@ describe("advancedResults middleware query sanitization", () => {
 
     const req = { query: {} };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     const middleware = advancedResults(mockModel);
     await middleware(req, res, next);

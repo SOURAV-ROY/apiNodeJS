@@ -27,9 +27,15 @@ const {
 router.use(protect);
 router.use(authorize("admin"));
 
+const USER_SORT_FIELDS = ["name", "email", "role", "createdAt", "updatedAt"];
+
 router
   .route("/")
-  .get(validate(querySchema, "query"), advancedResults(User), getUsers)
+  .get(
+    validate(querySchema, "query"),
+    advancedResults(User, null, { allowedSortFields: USER_SORT_FIELDS }),
+    getUsers,
+  )
   .post(validate(createUserSchema), createUser);
 
 router

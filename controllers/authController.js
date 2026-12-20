@@ -1,16 +1,26 @@
 const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
 const { ErrorResponse, sendMail } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { User } = require("../models");
 const config = require("../config/config.json");
 
+// Valid cost-10 bcrypt hash used to equalize login latency when the user is absent
+const DUMMY_PASSWORD_HASH =
+  "$2b$10$CwTycUXWue0Thq9StjUM0uJ8uY1e8f9nV/8g7qC6e9z9n2m9e9q9S";
+
+const normalizeEmail = (email) =>
+  typeof email === "string" ? email.trim().toLowerCase() : email;
+
 // @description     Register User
 // @route           POST /api/v1/auth/register
 // @access          Public
 exports.register = asyncHandler(async (req, res, next) => {
-  const { name, email, password } = req.body;
+  const name =
+    typeof req.body.name === "string" ? req.body.name.trim() : req.body.name;
+  const email = normalizeEmail(req.body.email);
+  const { password } = req.body;
 
-  // Create user ************************************************
   // Public registration strictly defaults role to "user" to prevent privilege escalation
   const user = await User.create({
     name,
@@ -18,22 +28,15 @@ exports.register = asyncHandler(async (req, res, next) => {
     password,
   });
 
-  // Create token ***********************************************
-  sendTokenResponse(user, 200, res);
-
-  // const token = user.getSignedJwtToken();
-  //
-  // res.status(200).json({
-  //     success: true,
-  //     token
-  // })
+  await sendTokenResponse(user, 200, res);
 });
 
 // @description     Login User
 // @route           POST /api/v1/auth/login
 // @access          Public
 exports.login = asyncHandler(async (req, res, next) => {
-  const { email, password } = req.body;
+  const email = normalizeEmail(req.body.email);
+  const { password } = req.body;
 
   // Validate Email & Password **************************************************
   if (!email || !password) {
@@ -43,17 +46,18 @@ exports.login = asyncHandler(async (req, res, next) => {
   // Check For User *************************************************************
   const user = await User.findOne({ email }).select("+password");
   if (!user) {
+    // Perform dummy comparison to resist timing-based email enumeration
+    await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
     return next(new ErrorResponse("Invalid credentials", 401));
   }
 
-  //Check if password matches ***************************************************
+  // Check if password matches ***************************************************
   const isMatch = await user.matchPassword(password);
   if (!isMatch) {
-    return next(new ErrorResponse("Invalid Credentials", 401));
+    return next(new ErrorResponse("Invalid credentials", 401));
   }
 
-  // Create token ***************************************************************
-  sendTokenResponse(user, 200, res);
+  await sendTokenResponse(user, 200, res);
 });
 
 // @description     Logout User / Clear Cookie
@@ -107,11 +111,16 @@ exports.updateDetails = asyncHandler(async (req, res, next) => {
   // Prevent mass assignment and partial payload property unsetting:
   // Whitelist permitted fields and assign only properties explicitly provided in req.body
   const fieldToUpdate = {};
-  if (req.body.name !== undefined) fieldToUpdate.name = req.body.name;
-  if (req.body.email !== undefined) fieldToUpdate.email = req.body.email;
+  if (req.body.name !== undefined) {
+    fieldToUpdate.name =
+      typeof req.body.name === "string" ? req.body.name.trim() : req.body.name;
+  }
+  if (req.body.email !== undefined) {
+    fieldToUpdate.email = normalizeEmail(req.body.email);
+  }
 
   let user = await User.findByIdAndUpdate(req.user.id, fieldToUpdate, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
 
@@ -147,15 +156,18 @@ exports.updatePassword = asyncHandler(async (req, res, next) => {
   }
 
   user.password = req.body.newPassword;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
-  sendTokenResponse(user, 200, res);
+  await sendTokenResponse(user, 200, res);
 });
 
 // @description     Forgot Password
 // @route           POST /api/v1/auth/forgotPassword
+// @access          Public
 exports.forgotPassword = asyncHandler(async (req, res, next) => {
-  let user = await User.findOne({ email: req.body.email });
+  const email = normalizeEmail(req.body.email);
+  let user = await User.findOne({ email });
 
   // Prevent email enumeration: return standard success message if user is not found
   if (!user) {
@@ -169,8 +181,13 @@ exports.forgotPassword = asyncHandler(async (req, res, next) => {
   const resetToken = user.getResetPasswordToken();
   await user.save({ validateBeforeSave: false });
 
-  // Create reset url ********************************************************
-  const resetUrl = `${req.protocol}://${config.hostname}/api/v1/auth/resetpassword/${resetToken}`;
+  // Create reset url without duplicating protocol when config.hostname includes http(s)://
+  const baseUrl = process.env.APP_URL
+    ? process.env.APP_URL.replace(/\/+$/, "")
+    : `${req.protocol}://${String(config.hostname || "")
+        .replace(/^https?:\/\//i, "")
+        .replace(/\/+$/, "")}`;
+  const resetUrl = `${baseUrl}/api/v1/auth/resetpassword/${resetToken}`;
   const message = `You are receiving this email because you (or someone else) has request the reset password 
     please make the put request to: \n ${resetUrl}`;
 
@@ -181,7 +198,14 @@ exports.forgotPassword = asyncHandler(async (req, res, next) => {
       message,
     });
   } catch (err) {
-    console.log(err);
+    console.error(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: "error",
+        message: "Password reset email failed",
+        error: err?.message || String(err),
+      }),
+    );
     user.resetPasswordToken = undefined;
     user.resetPasswordExpire = undefined;
 
@@ -199,7 +223,7 @@ exports.forgotPassword = asyncHandler(async (req, res, next) => {
 
 // @description     Reset Password
 // @route           PUT /api/v1/auth/resetpassword/:resettoken
-// @access          Private
+// @access          Public
 exports.resetPassword = asyncHandler(async (req, res, next) => {
   // Get hashed token ***********************************************
   const resetPasswordToken = crypto
@@ -216,14 +240,14 @@ exports.resetPassword = asyncHandler(async (req, res, next) => {
     return next(new ErrorResponse("Invalid Token", 400));
   }
 
-  //Set Password **********************************************************
+  // Set Password and revoke any previously issued JWTs *******************
   user.password = req.body.password;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   user.resetPasswordToken = undefined;
   user.resetPasswordExpire = undefined;
   await user.save();
 
-  // Create token *********************************************************
-  sendTokenResponse(user, 200, res);
+  await sendTokenResponse(user, 200, res);
 });
 
 // @description     Get CSRF Token
@@ -233,16 +257,14 @@ exports.getCsrfToken = (req, res, next) => {
   res.status(200).json({ success: true, csrfToken: res.locals._csrf });
 };
 
-//Get token from from model , create cookie and send response
-const sendTokenResponse = (user, statusCode, res) => {
-  // Cookie Token *********************************************************
-  const token = user.getSignedJwtToken();
+// Get token from model, create cookie and send response
+const sendTokenResponse = async (user, statusCode, res) => {
+  const token = await user.getSignedJwtToken();
+  const cookieExpireDays = Number(process.env.JWT_COOKIE_EXPIRE) || 30;
 
   // Security control: Apply httpOnly, sameSite, path, and conditional secure options to protect against XSS and CSRF
   const options = {
-    expires: new Date(
-      Date.now() + process.env.JWT_COOKIE_EXPIRE * 24 * 60 * 60 * 1000,
-    ),
+    expires: new Date(Date.now() + cookieExpireDays * 24 * 60 * 60 * 1000),
     httpOnly: true,
     sameSite: "strict",
     path: "/",

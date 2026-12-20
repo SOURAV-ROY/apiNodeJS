@@ -19,20 +19,20 @@ describe("Password Complexity Validation", () => {
     ];
 
     validPasswords.forEach((password) => {
-      const { error: regErr } = registerSchema.validate({
+      const regResult = registerSchema.safeParse({
         ...validUser,
         password,
       });
-      expect(regErr).toBeUndefined();
+      expect(regResult.success).toBe(true);
 
-      const { error: resetErr } = resetPasswordSchema.validate({ password });
-      expect(resetErr).toBeUndefined();
+      const resetResult = resetPasswordSchema.safeParse({ password });
+      expect(resetResult.success).toBe(true);
 
-      const { error: updateErr } = updatePasswordSchema.validate({
+      const updateResult = updatePasswordSchema.safeParse({
         currentPassword: "OldPassword123!",
         newPassword: password,
       });
-      expect(updateErr).toBeUndefined();
+      expect(updateResult.success).toBe(true);
     });
   });
 
@@ -46,20 +46,20 @@ describe("Password Complexity Validation", () => {
     ];
 
     weakPasswords.forEach((password) => {
-      const { error: regErr } = registerSchema.validate({
+      const regResult = registerSchema.safeParse({
         ...validUser,
         password,
       });
-      expect(regErr).toBeDefined();
+      expect(regResult.success).toBe(false);
 
-      const { error: resetErr } = resetPasswordSchema.validate({ password });
-      expect(resetErr).toBeDefined();
+      const resetResult = resetPasswordSchema.safeParse({ password });
+      expect(resetResult.success).toBe(false);
 
-      const { error: updateErr } = updatePasswordSchema.validate({
+      const updateResult = updatePasswordSchema.safeParse({
         currentPassword: "OldPassword123!",
         newPassword: password,
       });
-      expect(updateErr).toBeDefined();
+      expect(updateResult.success).toBe(false);
     });
   });
 });

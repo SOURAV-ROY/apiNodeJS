@@ -3,8 +3,6 @@ node_modules
 .env
 .prettierignore
 .prettierrc
-babel.config.json
-CMD.txt
 config/config.json
 LICENSE
 package.json

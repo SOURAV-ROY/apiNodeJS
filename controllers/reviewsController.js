@@ -1,6 +1,8 @@
-const { ErrorResponse } = require("../utils");
+const { ErrorResponse, pickAllowedFields } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Review, Bootcamp } = require("../models");
+
+const REVIEW_MUTABLE_FIELDS = ["title", "text", "rating"];
 
 // @description     Get Reviews
 // @route           GET /api/v1/reviews
@@ -8,31 +10,37 @@ const { Review, Bootcamp } = require("../models");
 // @access          Public
 exports.getReviews = asyncHandler(async (req, res, next) => {
   if (req.params.bootcampId) {
-    // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration
-    // Bolt Optimization: Chain .lean() to bypass document hydration for read-only review listing
-    // Bolt Optimization: Chain .lean() to bypass document hydration for read-only query
-    // Bolt Optimization: Chain .lean() to bypass document hydration on read-only queries
-    const reviews = await Review.find({
+    const parsedPage = parseInt(req.query?.page, 10);
+    const page =
+      Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const parsedLimit = parseInt(req.query?.limit, 10);
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit >= 1
+        ? Math.min(parsedLimit, 50)
+        : 50;
+
+    let reviewsQuery = Review.find({
       bootcamp: req.params.bootcampId,
-    }).lean();
+    });
+    if (typeof reviewsQuery?.skip === "function") {
+      reviewsQuery = reviewsQuery.skip((page - 1) * limit).limit(limit);
+    }
+    const reviews = await reviewsQuery.lean();
 
     return res.status(200).json({
       success: true,
       count: reviews.length,
       data: reviews,
     });
-  } else {
-    res.status(200).json(res.advancedResults);
   }
+
+  res.status(200).json(res.advancedResults);
 });
 
-// @description     Get Single Reviews
+// @description     Get Single Review
 // @route           GET /api/v1/reviews/:id
 // @access          Public
 exports.getReview = asyncHandler(async (req, res, next) => {
-  // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration
-  // Bolt Optimization: Chain .lean() to bypass document hydration for read-only review lookup
-  // Bolt Optimization: Chain .lean() to bypass document hydration on read-only queries
   const review = await Review.findById(req.params.id)
     .populate({
       path: "bootcamp",
@@ -56,11 +64,11 @@ exports.getReview = asyncHandler(async (req, res, next) => {
 // @route           POST /api/v1/bootcamps/:bootcampId/reviews
 // @access          Private
 exports.addReview = asyncHandler(async (req, res, next) => {
-  // Prevent mass-assignment spoofing: explicitly enforce authenticated user and route bootcamp ID
-  req.body.bootcamp = req.params.bootcampId;
-  req.body.user = req.user.id;
+  if (!req.params.bootcampId) {
+    return next(new ErrorResponse("Bootcamp ID is required", 400));
+  }
 
-  // Bolt Optimization: Chain .select("_id").lean() to bypass document hydration and minimize memory overhead when checking bootcamp existence
+  // Chain .select("_id").lean() to bypass document hydration when checking bootcamp existence
   const bootcampQuery = Bootcamp.findById(req.params.bootcampId);
   const bootcamp =
     typeof bootcampQuery?.select === "function"
@@ -76,9 +84,14 @@ exports.addReview = asyncHandler(async (req, res, next) => {
     );
   }
 
-  const review = await Review.create(req.body);
+  // Prevent mass assignment: whitelist editable fields and enforce route bootcamp & authenticated user
+  const reviewData = pickAllowedFields(req.body, REVIEW_MUTABLE_FIELDS);
+  reviewData.bootcamp = req.params.bootcampId;
+  reviewData.user = req.user.id;
 
-  res.status(200).json({
+  const review = await Review.create(reviewData);
+
+  res.status(201).json({
     success: true,
     data: review,
   });
@@ -88,8 +101,11 @@ exports.addReview = asyncHandler(async (req, res, next) => {
 // @route           PUT /api/v1/reviews/:id
 // @access          Private
 exports.updateReview = asyncHandler(async (req, res, next) => {
-  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
-  let review = await Review.findById(req.params.id).select("user").lean();
+  const reviewQuery = Review.findById(req.params.id);
+  let review =
+    typeof reviewQuery?.select === "function"
+      ? await reviewQuery.select("user").lean()
+      : await reviewQuery;
 
   if (!review) {
     return next(
@@ -97,21 +113,37 @@ exports.updateReview = asyncHandler(async (req, res, next) => {
     );
   }
 
-  //Make sure review belongs to user or admin **************************************
-  // Defensive check using optional chaining to prevent unhandled TypeError / DoS if user field is missing
+  // Make sure review belongs to user or admin
   if (review.user?.toString() !== req.user.id && req.user.role !== "admin") {
-    return next(new ErrorResponse(`Not Authorize To Update Review`, 401));
+    return next(new ErrorResponse("Not Authorized To Update Review", 403));
   }
 
-  // Prevent Mass Assignment / Review Ownership & Bootcamp Reassignment
-  // Prevent Mass Assignment: protect review ownership and bootcamp association
-  delete req.body.user;
-  delete req.body.bootcamp;
+  // Prevent mass assignment: protect review ownership and bootcamp association
+  if (req.body && typeof req.body === "object") {
+    delete req.body.user;
+    delete req.body.bootcamp;
+  }
+  const fieldsToUpdate = pickAllowedFields(req.body, REVIEW_MUTABLE_FIELDS);
 
-  review = await Review.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
+  review = await Review.findByIdAndUpdate(req.params.id, fieldsToUpdate, {
+    returnDocument: "after",
     runValidators: true,
   });
+
+  if (!review) {
+    return next(
+      new ErrorResponse(`No Review Found With The ID Of ${req.params.id}`, 404),
+    );
+  }
+
+  // findByIdAndUpdate bypasses post("save"), so recalculate averageRating when rating changes
+  if (
+    fieldsToUpdate.rating !== undefined &&
+    review.bootcamp &&
+    typeof Review.getAverageRating === "function"
+  ) {
+    await Review.getAverageRating(review.bootcamp);
+  }
 
   res.status(200).json({
     success: true,
@@ -131,10 +163,9 @@ exports.deleteReview = asyncHandler(async (req, res, next) => {
     );
   }
 
-  //Make sure review belongs to user or admin **************************************
-  // Defensive check using optional chaining to prevent unhandled TypeError / DoS if user field is missing
+  // Make sure review belongs to user or admin
   if (review.user?.toString() !== req.user.id && req.user.role !== "admin") {
-    return next(new ErrorResponse(`Not Authorize To Delete The Review`, 401));
+    return next(new ErrorResponse("Not Authorized To Delete The Review", 403));
   }
 
   await review.deleteOne();

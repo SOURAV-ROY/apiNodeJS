@@ -1,17 +1,17 @@
-const Joi = require("joi");
+const { z } = require("zod");
 
-const createUserSchema = Joi.object({
-  name: Joi.string().required(),
-  email: Joi.string().email().required(),
-  password: Joi.string().min(6).required(),
-  role: Joi.string().valid("user", "publisher", "admin").required(),
-}).unknown(true);
+const createUserSchema = z.looseObject({
+  name: z.string().trim().min(1),
+  email: z.email("Please provide a valid email"),
+  password: z.string().min(6),
+  role: z.enum(["user", "publisher", "admin"]),
+});
 
-const updateUserSchema = Joi.object({
-  name: Joi.string().optional(),
-  email: Joi.string().email().optional(),
-  role: Joi.string().valid("user", "publisher", "admin").optional(),
-}).unknown(true);
+const updateUserSchema = z.looseObject({
+  name: z.string().trim().min(1).optional(),
+  email: z.email("Please provide a valid email").optional(),
+  role: z.enum(["user", "publisher", "admin"]).optional(),
+});
 
 module.exports = {
   createUserSchema,

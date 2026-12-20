@@ -1,27 +1,25 @@
-const Joi = require("joi");
+const { z } = require("zod");
 
-const createCourseSchema = Joi.object({
-  title: Joi.string().required(),
-  description: Joi.string().required(),
-  weeks: Joi.string().required(),
-  tuition: Joi.number().required(),
-  minimumSkill: Joi.string()
-    .valid("beginner", "intermediate", "advanced")
-    .required(),
-  scholarshipAvailable: Joi.boolean().optional(),
-  bootcamp: Joi.string().hex().length(24).required(),
-}).unknown(true);
+const objectIdRegex = /^[0-9a-fA-F]{24}$/;
 
-const updateCourseSchema = Joi.object({
-  title: Joi.string().optional(),
-  description: Joi.string().optional(),
-  weeks: Joi.string().optional(),
-  tuition: Joi.number().optional(),
-  minimumSkill: Joi.string()
-    .valid("beginner", "intermediate", "advanced")
-    .optional(),
-  scholarshipAvailable: Joi.boolean().optional(),
-}).unknown(true);
+const createCourseSchema = z.looseObject({
+  title: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+  weeks: z.string().trim().min(1),
+  tuition: z.number(),
+  minimumSkill: z.enum(["beginner", "intermediate", "advanced"]),
+  scholarshipsAvailable: z.boolean().optional(),
+  bootcamp: z.string().regex(objectIdRegex, "Invalid ObjectId"),
+});
+
+const updateCourseSchema = z.looseObject({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().trim().min(1).optional(),
+  weeks: z.string().trim().min(1).optional(),
+  tuition: z.number().optional(),
+  minimumSkill: z.enum(["beginner", "intermediate", "advanced"]).optional(),
+  scholarshipsAvailable: z.boolean().optional(),
+});
 
 module.exports = {
   createCourseSchema,

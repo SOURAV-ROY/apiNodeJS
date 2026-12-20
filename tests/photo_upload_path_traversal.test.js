@@ -2,8 +2,6 @@ const path = require("path");
 const { bootcampPhotoUpload } = require("../controllers/bootcampsController");
 const Bootcamp = require("../models/BootcampModel");
 
-jest.mock("../models/BootcampModel");
-
 describe("Bootcamp Photo Upload Path Traversal Prevention", () => {
   let req, res, next;
 
@@ -14,30 +12,30 @@ describe("Bootcamp Photo Upload Path Traversal Prevention", () => {
       files: {},
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
     process.env.MAX_FILE_UPLOAD = 1000000;
     process.env.FILE_UPLOAD_PATH = "./public/uploads";
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("should sanitize filename with path traversal sequences and extract the correct extension", async () => {
-    Bootcamp.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+    vi.spyOn(Bootcamp, "findById").mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "60d5ec49f1b2c80015f8e001",
           user: { toString: () => "user123" },
         }),
       }),
     });
-    Bootcamp.findByIdAndUpdate.mockResolvedValue({});
+    vi.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue({});
 
-    const mockMv = jest.fn((uploadPath, cb) => cb(null));
+    const mockMv = vi.fn().mockResolvedValue(undefined);
 
     req.files = {
       file: {
@@ -58,6 +56,6 @@ describe("Bootcamp Photo Upload Path Traversal Prevention", () => {
       process.env.FILE_UPLOAD_PATH,
       "photo_60d5ec49f1b2c80015f8e001.png",
     );
-    expect(mockMv).toHaveBeenCalledWith(expectedPath, expect.any(Function));
+    expect(mockMv).toHaveBeenCalledWith(expectedPath);
   });
 });

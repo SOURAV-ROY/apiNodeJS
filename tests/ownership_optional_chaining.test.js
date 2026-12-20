@@ -1,18 +1,19 @@
-const { Course, Bootcamp, Review } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
   Bootcamp: {
-    findById: jest.fn(),
+    findById: vi.fn(),
   },
   Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const { Course, Bootcamp, Review } = require("../models");
 
 const {
   addCourse,
@@ -37,14 +38,14 @@ describe("Ownership Optional Chaining Security Tests", () => {
       body: { title: "Updated Title" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("Course Controller", () => {
@@ -59,7 +60,7 @@ describe("Ownership Optional Chaining Security Tests", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
@@ -75,7 +76,7 @@ describe("Ownership Optional Chaining Security Tests", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
@@ -91,7 +92,7 @@ describe("Ownership Optional Chaining Security Tests", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
@@ -109,7 +110,7 @@ describe("Ownership Optional Chaining Security Tests", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });
@@ -125,7 +126,7 @@ describe("Ownership Optional Chaining Security Tests", () => {
 
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
-          statusCode: 401,
+          statusCode: 403,
         }),
       );
     });

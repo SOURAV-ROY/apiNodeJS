@@ -1,18 +1,19 @@
-const { creteBootcamp } = require("../controllers/bootcampsController");
-const { Bootcamp } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Bootcamp: {
-    findOne: jest.fn(),
-    create: jest.fn(),
+    findOne: vi.fn(),
+    create: vi.fn(),
   },
 }));
+
+const { creteBootcamp } = require("../controllers/bootcampsController");
+const { Bootcamp } = require("../models");
 
 describe("Bootcamp Controller - Optimization", () => {
   it("should chain .select('_id').lean() when checking for published bootcamp in creteBootcamp", async () => {
     const mockQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue(null),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue(null),
     };
     Bootcamp.findOne.mockReturnValue(mockQuery);
     Bootcamp.create.mockResolvedValue({
@@ -26,10 +27,10 @@ describe("Bootcamp Controller - Optimization", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -44,6 +45,7 @@ describe("Bootcamp Controller - Optimization", () => {
       name: "New Bootcamp",
       address: "123 Main St",
       user: "user123",
+      publisherLock: "user123",
     });
     expect(res.status).toHaveBeenCalledWith(201);
   });

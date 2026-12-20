@@ -1,31 +1,28 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", (getActual) => ({
+  ...getActual(),
+  Bootcamp: {
+    find: vi.fn().mockImplementation(() => {
+      const queryObj = {
+        populate: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        sort: vi.fn().mockReturnThis(),
+        skip: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockReturnThis(),
+        then: function (resolve) {
+          resolve([]);
+        },
+      };
+      return queryObj;
+    }),
+    countDocuments: vi.fn().mockResolvedValue(0),
+  },
+}));
+
 const request = require("supertest");
 const { Bootcamp } = require("../models");
 const app = require("../index");
-
-jest.mock("../models", () => {
-  const original = jest.requireActual("../models");
-  return {
-    ...original,
-    Bootcamp: {
-      find: jest.fn().mockImplementation(() => {
-        const queryObj = {
-          lean: jest.fn().mockReturnThis(),
-          populate: jest.fn().mockReturnThis(),
-          select: jest.fn().mockReturnThis(),
-          sort: jest.fn().mockReturnThis(),
-          skip: jest.fn().mockReturnThis(),
-          limit: jest.fn().mockReturnThis(),
-          lean: jest.fn().mockReturnThis(),
-          then: function (resolve) {
-            resolve([]);
-          },
-        };
-        return queryObj;
-      }),
-      countDocuments: jest.fn().mockResolvedValue(0),
-    },
-  };
-});
 
 describe("NoSQL Query Injection Prevention Middleware", () => {
   it("should sanitize mongo operators from request body", async () => {

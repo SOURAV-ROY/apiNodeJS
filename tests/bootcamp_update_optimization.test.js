@@ -1,30 +1,27 @@
-const { updateBootcamp } = require("../controllers/bootcampsController");
-const { Bootcamp } = require("../models");
-
-jest.mock("../middleware", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../middleware", () => ({
   asyncHandler: (fn) => (req, res, next) => fn(req, res, next),
 }));
 
+const { updateBootcamp } = require("../controllers/bootcampsController");
+const { Bootcamp } = require("../models");
+
 describe("updateBootcamp Optimization & Security", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("should chain .select('user').lean() on Bootcamp.findById when updating a bootcamp", async () => {
-    const mockLean = jest
-      .fn()
-      .mockResolvedValue({ _id: "b1", user: "user123" });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-    jest.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
+    const mockLean = vi.fn().mockResolvedValue({ _id: "b1", user: "user123" });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+    vi.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
 
     const updatedBootcamp = {
       _id: "b1",
       name: "Updated Name",
       user: "user123",
     };
-    jest
-      .spyOn(Bootcamp, "findByIdAndUpdate")
-      .mockResolvedValue(updatedBootcamp);
+    vi.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue(updatedBootcamp);
 
     const req = {
       params: { id: "b1" },
@@ -32,10 +29,10 @@ describe("updateBootcamp Optimization & Security", () => {
       body: { name: "Updated Name", user: "attackerId" },
     };
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await updateBootcamp(req, res, next);
 
@@ -45,8 +42,8 @@ describe("updateBootcamp Optimization & Security", () => {
     expect(req.body.user).toBeUndefined();
     expect(Bootcamp.findByIdAndUpdate).toHaveBeenCalledWith(
       "b1",
-      { name: "Updated Name" },
-      { new: true, runValidators: true },
+      { name: "Updated Name", slug: "updated-name" },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({

@@ -1,33 +1,17 @@
-const User = require("../models/UserModel");
-const jwt = require("jsonwebtoken");
+const { mockCjs } = require("./helpers/cjsMock");
+const mockGeocode = vi.fn();
+const mockUser = { findById: vi.fn() };
+const mockJwtVerify = vi.fn();
 
-jest.mock("../models/UserModel", () => ({
-  findById: jest.fn(),
+mockCjs(__filename, "../models/UserModel", () => mockUser);
+mockCjs(__filename, "../models", () => ({
+  User: mockUser,
+  Bootcamp: { findById: vi.fn(), find: vi.fn() },
+  Course: { findById: vi.fn(), find: vi.fn() },
+  Review: { findById: vi.fn(), find: vi.fn() },
 }));
-
-jest.mock("../models", () => ({
-  User: require("../models/UserModel"),
-  Bootcamp: {
-    findById: jest.fn(),
-    find: jest.fn(),
-  },
-  Course: {
-    findById: jest.fn(),
-    find: jest.fn(),
-  },
-  Review: {
-    findById: jest.fn(),
-    find: jest.fn(),
-  },
-}));
-
-jest.mock("jsonwebtoken", () => ({
-  verify: jest.fn(),
-}));
-
-const mockGeocode = jest.fn();
-
-jest.mock("../utils", () => ({
+mockCjs(__filename, "jose", () => ({ jwtVerify: mockJwtVerify }));
+mockCjs(__filename, "../utils", () => ({
   ErrorResponse: class ErrorResponse extends Error {
     constructor(message, statusCode) {
       super(message);
@@ -38,6 +22,9 @@ jest.mock("../utils", () => ({
     geocode: mockGeocode,
   },
 }));
+
+const User = mockUser;
+const jwtVerify = mockJwtVerify;
 
 const { protect } = require("../middleware/auth");
 const {
@@ -61,21 +48,23 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
       user: null,
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
     mockGeocode.mockResolvedValue([{ latitude: 10, longitude: 20 }]);
   });
 
   describe("middleware/auth.js (protect)", () => {
     it("should chain .lean() when retrieving user in protect middleware and set req.user.id", async () => {
+      const originalSecret = process.env.JWT_SECRET;
+      process.env.JWT_SECRET = "test-jwt-secret-32-characters-long!";
       req.headers.authorization = "Bearer fakeToken";
-      jwt.verify.mockReturnValue({ id: "user123" });
+      jwtVerify.mockResolvedValue({ payload: { id: "user123" } });
 
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "user123",
           name: "Test User",
           role: "user",
@@ -83,7 +72,11 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
       };
       User.findById.mockReturnValue(mockQuery);
 
-      await protect(req, res, next);
+      try {
+        await protect(req, res, next);
+      } finally {
+        process.env.JWT_SECRET = originalSecret;
+      }
 
       expect(User.findById).toHaveBeenCalledWith("user123");
       expect(mockQuery.lean).toHaveBeenCalled();
@@ -96,7 +89,7 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getBootcamp should chain .lean()", async () => {
       req.params.id = "bootcamp123";
       const mockQuery = {
-        lean: jest
+        lean: vi
           .fn()
           .mockResolvedValue({ _id: "bootcamp123", name: "DevCamp" }),
       };
@@ -116,7 +109,7 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getBootcampsInRadius should chain .lean()", async () => {
       req.params = { zipcode: "02118", distance: "10" };
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue([{ _id: "b1", name: "Camp 1" }]),
+        lean: vi.fn().mockResolvedValue([{ _id: "b1", name: "Camp 1" }]),
       };
       Bootcamp.find.mockReturnValue(mockQuery);
 
@@ -137,10 +130,8 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getCourse should chain .lean()", async () => {
       req.params.id = "course123";
       const mockQuery = {
-        populate: jest.fn().mockReturnThis(),
-        lean: jest
-          .fn()
-          .mockResolvedValue({ _id: "course123", title: "Web Dev" }),
+        populate: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue({ _id: "course123", title: "Web Dev" }),
       };
       Course.findById.mockReturnValue(mockQuery);
 
@@ -154,7 +145,7 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getCourses with bootcampId should chain .lean()", async () => {
       req.params.bootcampId = "bootcamp123";
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue([{ _id: "c1", title: "Course 1" }]),
+        lean: vi.fn().mockResolvedValue([{ _id: "c1", title: "Course 1" }]),
       };
       Course.find.mockReturnValue(mockQuery);
 
@@ -170,10 +161,8 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getReview should chain .lean()", async () => {
       req.params.id = "review123";
       const mockQuery = {
-        populate: jest.fn().mockReturnThis(),
-        lean: jest
-          .fn()
-          .mockResolvedValue({ _id: "review123", title: "Great!" }),
+        populate: vi.fn().mockReturnThis(),
+        lean: vi.fn().mockResolvedValue({ _id: "review123", title: "Great!" }),
       };
       Review.findById.mockReturnValue(mockQuery);
 
@@ -187,7 +176,7 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getReviews with bootcampId should chain .lean()", async () => {
       req.params.bootcampId = "bootcamp123";
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue([{ _id: "r1", title: "Review 1" }]),
+        lean: vi.fn().mockResolvedValue([{ _id: "r1", title: "Review 1" }]),
       };
       Review.find.mockReturnValue(mockQuery);
 
@@ -203,7 +192,7 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getUser should chain .lean()", async () => {
       req.params.id = "user123";
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue({ _id: "user123", name: "John" }),
+        lean: vi.fn().mockResolvedValue({ _id: "user123", name: "John" }),
       };
       User.findById.mockReturnValue(mockQuery);
 
@@ -219,7 +208,7 @@ describe("Read-Only Query Performance Optimizations (.lean)", () => {
     it("getMe should chain .lean()", async () => {
       req.user = { id: "user123" };
       const mockQuery = {
-        lean: jest.fn().mockResolvedValue({ _id: "user123", name: "John" }),
+        lean: vi.fn().mockResolvedValue({ _id: "user123", name: "John" }),
       };
       User.findById.mockReturnValue(mockQuery);
 

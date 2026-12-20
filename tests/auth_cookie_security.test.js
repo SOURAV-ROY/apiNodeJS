@@ -6,15 +6,15 @@ describe("Auth Controller Cookie Security", () => {
   beforeEach(() => {
     req = {};
     res = {
-      cookie: jest.fn().mockReturnThis(),
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      cookie: vi.fn().mockReturnThis(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should set secure cookie options on logout (httpOnly, sameSite: strict, path: /)", async () => {

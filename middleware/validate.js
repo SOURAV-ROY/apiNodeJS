@@ -3,13 +3,16 @@ const ErrorResponse = require("../utils/ErrorResponse");
 const validate =
   (schema, property = "body") =>
   (req, res, next) => {
-    const { error } = schema.validate(req[property], { abortEarly: false });
+    const result = schema.safeParse(req[property]);
 
-    if (error) {
+    if (!result.success) {
       const errors = {};
-      error.details.forEach((detail) => {
-        errors[detail.path.join(".")] = detail.message.replace(/"/g, "");
-      });
+      for (const issue of result.error.issues) {
+        const key = issue.path.length ? issue.path.join(".") : property;
+        if (!errors[key]) {
+          errors[key] = issue.message;
+        }
+      }
       return next(new ErrorResponse("Validation Error", 400, errors, property));
     }
 

@@ -4,14 +4,14 @@ const { User } = require("../models");
 
 describe("Auth Rate Limiting", () => {
   beforeAll(() => {
-    jest.spyOn(User, "findOne").mockResolvedValue(null);
-    jest.spyOn(User, "create").mockResolvedValue({
-      getSignedJwtToken: () => "mock-jwt-token",
+    vi.spyOn(User, "findOne").mockResolvedValue(null);
+    vi.spyOn(User, "create").mockResolvedValue({
+      getSignedJwtToken: vi.fn().mockResolvedValue("mock-jwt-token"),
     });
   });
 
   afterAll(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("should return 429 when rate limit is exceeded on /forgotpassword", async () => {
@@ -56,14 +56,14 @@ describe("Auth Rate Limiting", () => {
       await agent
         .post("/api/v1/auth/login")
         .set("x-csrf-token", csrfToken)
-        .send({ email: `user${i}@example.com`, password: "password123" });
+        .send({ email: `user${i}@example.com`, password: "Password123!" });
     }
 
     // The 11th request should be rate limited and return 429
     const response = await agent
       .post("/api/v1/auth/login")
       .set("x-csrf-token", csrfToken)
-      .send({ email: "user11@example.com", password: "password123" });
+      .send({ email: "user11@example.com", password: "Password123!" });
 
     expect(response.status).toBe(429);
     expect(response.body.error).toMatch(/Too many login attempts/i);
@@ -84,7 +84,7 @@ describe("Auth Rate Limiting", () => {
         .send({
           name: "Test User",
           email: `testreg${i}@example.com`,
-          password: "password123",
+          password: "Password123!",
         });
     }
 
@@ -95,7 +95,7 @@ describe("Auth Rate Limiting", () => {
       .send({
         name: "Test User",
         email: "testreg11@example.com",
-        password: "password123",
+        password: "Password123!",
       });
 
     expect(response.status).toBe(429);
@@ -140,14 +140,14 @@ describe("Auth Rate Limiting", () => {
       await agent
         .put("/api/v1/auth/resetpassword/dummytoken123")
         .set("x-csrf-token", csrfToken)
-        .send({ password: "newPassword123" });
+        .send({ password: "NewPassword123!" });
     }
 
     // The 11th request should be rate limited and return 429
     const response = await agent
       .put("/api/v1/auth/resetpassword/dummytoken123")
       .set("x-csrf-token", csrfToken)
-      .send({ password: "newPassword123" });
+      .send({ password: "NewPassword123!" });
 
     expect(response.status).toBe(429);
     expect(response.body.error).toMatch(/Too many password reset attempts/i);

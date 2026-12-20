@@ -1,9 +1,9 @@
 const fs = require("fs");
 const mongoose = require("mongoose");
 const dotenv = require("dotenv");
-require("colors");
+const chalk = require("chalk");
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const Bootcamp = require("./models/BootcampModel");
 const Course = require("./models/CourseModel");
@@ -21,8 +21,9 @@ const dbURL = useTestDb
 
 if (!dbURL) {
   console.error(
-    "No MongoDB URI found. Set MONGO_URI, or MONGO_URI_TEST when using the test database."
-      .red.bold,
+    chalk.red.bold(
+      "No MongoDB URI found. Set MONGO_URI, or MONGO_URI_TEST when using the test database.",
+    ),
   );
   process.exit(1);
 }
@@ -83,13 +84,13 @@ const importData = async () => {
 
   if (failures.length) {
     for (const { label, error } of failures) {
-      console.error(`Seed failed [${label}]:`.red.bold, error.message);
+      console.error(chalk.red.bold(`Seed failed [${label}]:`), error.message);
     }
     process.exitCode = 1;
     return;
   }
 
-  console.log("Data Imported.....".green.bold);
+  console.log(chalk.green.bold("Data Imported....."));
 };
 
 const deleteData = async () => {
@@ -103,14 +104,15 @@ const deleteData = async () => {
     Bootcamp.deleteMany(),
     User.deleteMany(),
   ]);
-  console.log("Data Destroyed.....".red.bold);
+  console.log(chalk.red.bold("Data Destroyed....."));
 };
 
 const run = async () => {
   await mongoose.connect(dbURL);
   console.log(
-    `Connected MongoDB In Seeder (${useTestDb ? "test" : "default"}): ${mongoose.connection.name}`
-      .green.inverse,
+    chalk.green.inverse(
+      `Connected MongoDB In Seeder (${useTestDb ? "test" : "default"}): ${mongoose.connection.name}`,
+    ),
   );
 
   const action = process.argv[2];
@@ -120,7 +122,7 @@ const run = async () => {
     } else if (action === "-d") {
       await deleteData();
     } else {
-      console.log("Usage: node seeder.js -i|-d [--test]".yellow);
+      console.log(chalk.yellow("Usage: node seeder.js -i|-d [--test]"));
       process.exitCode = 1;
       return;
     }

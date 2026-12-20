@@ -1,39 +1,40 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
 const {
   updateBootcamp,
   bootcampPhotoUpload,
 } = require("../controllers/bootcampsController");
 const { Bootcamp } = require("../models");
 
-jest.mock("../models", () => ({
-  Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
-
 describe("Bootcamp Pre-Update Projection & Lean Optimization", () => {
   let req, res, next;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     req = {
       params: { id: "507f1f77bcf86cd799439011" },
       body: { name: "Updated Bootcamp" },
       user: { id: "507f1f77bcf86cd799439012", role: "publisher" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   it("should chain .select('user').lean() in updateBootcamp before authorization check", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
       user: "507f1f77bcf86cd799439012",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
     Bootcamp.findByIdAndUpdate.mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
@@ -57,15 +58,15 @@ describe("Bootcamp Pre-Update Projection & Lean Optimization", () => {
         name: "test.jpg",
         mimetype: "image/jpeg",
         size: 1000,
-        mv: jest.fn().mockImplementation((path, cb) => cb(null)),
+        mv: vi.fn().mockResolvedValue(undefined),
       },
     };
 
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
       user: "507f1f77bcf86cd799439012",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
     Bootcamp.findByIdAndUpdate.mockResolvedValue({});
 
