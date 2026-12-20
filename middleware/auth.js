@@ -1,43 +1,50 @@
-const jwt = require("jsonwebtoken");
+const { jwtVerify } = require("jose");
 const asyncHandler = require("./async");
 const ErrorResponse = require("../utils/ErrorResponse");
 const User = require("../models/UserModel");
 
-//Protect Routes ************************************
+const getJwtSecret = () => new TextEncoder().encode(process.env.JWT_SECRET);
+
+// Protect Routes ************************************
 exports.protect = asyncHandler(async (req, res, next) => {
   let token;
 
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith("Bearer")
-  ) {
-    //Set Token from Bearer token In Header ****************
-    token = req.headers.authorization.split(" ")[1];
-    //Set Token From Cookie ********************************
-  } else if (req.cookies.token) {
+  const authHeader = req.headers?.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    // Set Token from Bearer token In Header ****************
+    token = authHeader.split(" ")[1]?.trim();
+  } else if (req.cookies?.token) {
+    // Set Token From Cookie ********************************
     token = req.cookies.token;
   }
 
-  // Make sure token Exits ***********************************************
-  if (!token) {
+  // Make sure token exists ***********************************************
+  if (!token || !process.env.JWT_SECRET) {
     return next(new ErrorResponse("Not Authorized to access this route", 401));
   }
+
   try {
-    // Verify Token ****************************************
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Verify Token using HS256 pinning ************************************
+    const { payload } = await jwtVerify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+    });
 
-    console.log(decoded);
+    if (!payload || !payload.id) {
+      return next(
+        new ErrorResponse("Not Authorized to access this route", 401),
+      );
+    }
 
-    // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration
-    // for authentication lookup, significantly reducing memory and CPU overhead.
-    const userQuery = User.findById(decoded.id);
+    // Chain .lean() to bypass Mongoose document hydration
+    // for authentication lookup, reducing memory and CPU overhead.
+    const userQuery = User.findById(payload.id);
     req.user =
       typeof userQuery?.lean === "function"
         ? await userQuery.lean()
         : await userQuery;
 
     // Defense in Depth: Ensure user account exists in database after JWT signature verification.
-    // Prevents JWT Session Orphaning & Null Pointer Dereference DoS if a user account is deleted while token remains valid.
+    // Prevents JWT Session Orphaning if a user account is deleted while token remains valid.
     if (!req.user) {
       return next(
         new ErrorResponse("Not Authorized to access this route", 401),
@@ -47,7 +54,6 @@ exports.protect = asyncHandler(async (req, res, next) => {
     // Defensive assignment with optional chaining to prevent TypeError if _id is undefined
     if (req.user._id) {
       req.user.id = req.user._id?.toString() || req.user.id;
-//       req.user.id = req.user._id.toString();
     }
 
     next();
@@ -56,13 +62,13 @@ exports.protect = asyncHandler(async (req, res, next) => {
   }
 });
 
-// Grand Access to specific roles **************************************************
+// Grant Access to specific roles **************************************************
 exports.authorize = (...roles) => {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
+    if (!req.user || !roles.includes(req.user.role)) {
       return next(
         new ErrorResponse(
-          `User Role ${req.user.role} is Not Authorized to access this route`,
+          `User Role ${req.user?.role} is Not Authorized to access this route`,
           403,
         ),
       );

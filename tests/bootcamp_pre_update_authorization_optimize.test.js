@@ -1,28 +1,32 @@
-const { updateBootcamp, bootcampPhotoUpload } = require("../controllers/bootcampsController");
-const { Bootcamp } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const {
+  updateBootcamp,
+  bootcampPhotoUpload,
+} = require("../controllers/bootcampsController");
+const { Bootcamp } = require("../models");
 
 describe("Bootcamp Controller - Pre-Update Authorization Optimization", () => {
   let req, res, next;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     req = {
       params: { id: "507f1f77bcf86cd799439011" },
       body: { name: "Updated Bootcamp" },
       user: { id: "507f1f77bcf86cd799439012", role: "publisher" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   describe("updateBootcamp", () => {
@@ -30,12 +34,12 @@ describe("Bootcamp Controller - Pre-Update Authorization Optimization", () => {
       const mockUserObj = {
         toString: () => "507f1f77bcf86cd799439012",
       };
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "507f1f77bcf86cd799439011",
         user: mockUserObj,
       });
       const mockQuery = {
-        select: jest.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
         lean: mockLean,
       };
       Bootcamp.findById.mockReturnValue(mockQuery);
@@ -47,7 +51,9 @@ describe("Bootcamp Controller - Pre-Update Authorization Optimization", () => {
       updateBootcamp(req, res, next);
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(Bootcamp.findById).toHaveBeenCalledWith("507f1f77bcf86cd799439011");
+      expect(Bootcamp.findById).toHaveBeenCalledWith(
+        "507f1f77bcf86cd799439011",
+      );
       expect(mockQuery.select).toHaveBeenCalledWith("user");
       expect(mockLean).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);
@@ -61,19 +67,19 @@ describe("Bootcamp Controller - Pre-Update Authorization Optimization", () => {
           name: "photo.jpg",
           mimetype: "image/jpeg",
           size: 500000,
-          mv: jest.fn().mockImplementation((uploadPath, callback) => callback(null)),
+          mv: vi.fn().mockResolvedValue(undefined),
         },
       };
 
       const mockUserObj = {
         toString: () => "507f1f77bcf86cd799439012",
       };
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "507f1f77bcf86cd799439011",
         user: mockUserObj,
       });
       const mockQuery = {
-        select: jest.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
         lean: mockLean,
       };
       Bootcamp.findById.mockReturnValue(mockQuery);
@@ -82,7 +88,9 @@ describe("Bootcamp Controller - Pre-Update Authorization Optimization", () => {
       bootcampPhotoUpload(req, res, next);
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      expect(Bootcamp.findById).toHaveBeenCalledWith("507f1f77bcf86cd799439011");
+      expect(Bootcamp.findById).toHaveBeenCalledWith(
+        "507f1f77bcf86cd799439011",
+      );
       expect(mockQuery.select).toHaveBeenCalledWith("user");
       expect(mockLean).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);

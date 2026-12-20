@@ -1,23 +1,29 @@
-const { updateBootcamp, bootcampPhotoUpload } = require("../controllers/bootcampsController");
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../middleware", () => ({
+  asyncHandler: (fn) => (req, res, next) => fn(req, res, next),
+}));
+
+const {
+  updateBootcamp,
+  bootcampPhotoUpload,
+} = require("../controllers/bootcampsController");
 const { updateCourse } = require("../controllers/coursesController");
 const { updateReview } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
 
-jest.mock("../middleware", () => ({
-  asyncHandler: (fn) => (req, res, next) => fn(req, res, next),
-}));
-
 describe("Pre-Update Authorization Query Optimizations", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   describe("updateBootcamp", () => {
     it("should chain .select('user').lean() when querying bootcamp prior to update", async () => {
-      const mockLean = jest.fn().mockResolvedValue({ _id: "b1", user: "user123" });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-      jest.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
-      jest.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue({
+      const mockLean = vi
+        .fn()
+        .mockResolvedValue({ _id: "b1", user: "user123" });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+      vi.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
+      vi.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue({
         _id: "b1",
         name: "Updated Bootcamp",
       });
@@ -28,10 +34,10 @@ describe("Pre-Update Authorization Query Optimizations", () => {
         body: { name: "Updated Bootcamp" },
       };
       const res = {
-        status: jest.fn().mockReturnThis(),
-        json: jest.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
       };
-      const next = jest.fn();
+      const next = vi.fn();
 
       await updateBootcamp(req, res, next);
 
@@ -44,9 +50,11 @@ describe("Pre-Update Authorization Query Optimizations", () => {
 
   describe("bootcampPhotoUpload", () => {
     it("should chain .select('user').lean() when querying bootcamp prior to photo upload", async () => {
-      const mockLean = jest.fn().mockResolvedValue({ _id: "b1", user: "user123" });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-      jest.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
+      const mockLean = vi
+        .fn()
+        .mockResolvedValue({ _id: "b1", user: "user123" });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+      vi.spyOn(Bootcamp, "findById").mockReturnValue({ select: mockSelect });
 
       const req = {
         params: { id: "b1" },
@@ -56,16 +64,16 @@ describe("Pre-Update Authorization Query Optimizations", () => {
             name: "photo.jpg",
             mimetype: "image/jpeg",
             size: 500000,
-            mv: jest.fn().mockImplementation((path, cb) => cb(null)),
+            mv: vi.fn().mockResolvedValue(undefined),
           },
         },
       };
       const res = {
-        status: jest.fn().mockReturnThis(),
-        json: jest.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
       };
-      const next = jest.fn();
-      jest.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue({});
+      const next = vi.fn();
+      vi.spyOn(Bootcamp, "findByIdAndUpdate").mockResolvedValue({});
 
       await bootcampPhotoUpload(req, res, next);
 
@@ -78,10 +86,12 @@ describe("Pre-Update Authorization Query Optimizations", () => {
 
   describe("updateCourse", () => {
     it("should chain .select('user').lean() when querying course prior to update", async () => {
-      const mockLean = jest.fn().mockResolvedValue({ _id: "c1", user: "user123" });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-      jest.spyOn(Course, "findById").mockReturnValue({ select: mockSelect });
-      jest.spyOn(Course, "findByIdAndUpdate").mockResolvedValue({
+      const mockLean = vi
+        .fn()
+        .mockResolvedValue({ _id: "c1", user: "user123" });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+      vi.spyOn(Course, "findById").mockReturnValue({ select: mockSelect });
+      vi.spyOn(Course, "findByIdAndUpdate").mockResolvedValue({
         _id: "c1",
         title: "Updated Course",
       });
@@ -92,10 +102,10 @@ describe("Pre-Update Authorization Query Optimizations", () => {
         body: { title: "Updated Course" },
       };
       const res = {
-        status: jest.fn().mockReturnThis(),
-        json: jest.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
       };
-      const next = jest.fn();
+      const next = vi.fn();
 
       await updateCourse(req, res, next);
 
@@ -108,10 +118,12 @@ describe("Pre-Update Authorization Query Optimizations", () => {
 
   describe("updateReview", () => {
     it("should chain .select('user').lean() when querying review prior to update", async () => {
-      const mockLean = jest.fn().mockResolvedValue({ _id: "r1", user: "user123" });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
-      jest.spyOn(Review, "findById").mockReturnValue({ select: mockSelect });
-      jest.spyOn(Review, "findByIdAndUpdate").mockResolvedValue({
+      const mockLean = vi
+        .fn()
+        .mockResolvedValue({ _id: "r1", user: "user123" });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
+      vi.spyOn(Review, "findById").mockReturnValue({ select: mockSelect });
+      vi.spyOn(Review, "findByIdAndUpdate").mockResolvedValue({
         _id: "r1",
         title: "Updated Review",
       });
@@ -122,10 +134,10 @@ describe("Pre-Update Authorization Query Optimizations", () => {
         body: { title: "Updated Review" },
       };
       const res = {
-        status: jest.fn().mockReturnThis(),
-        json: jest.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
       };
-      const next = jest.fn();
+      const next = vi.fn();
 
       await updateReview(req, res, next);
 

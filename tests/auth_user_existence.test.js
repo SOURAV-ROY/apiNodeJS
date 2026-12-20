@@ -1,27 +1,28 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  User: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
 const { getMe, updateDetails } = require("../controllers/authController");
 const { User } = require("../models");
 const ErrorResponse = require("../utils/ErrorResponse");
 
-jest.mock("../models", () => ({
-  User: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
-
 describe("authController User Existence Checks", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("getMe should pass a 404 ErrorResponse to next when user is not found", async () => {
     User.findById.mockReturnValue({
-      lean: jest.fn().mockResolvedValue(null),
+      lean: vi.fn().mockResolvedValue(null),
     });
 
     const req = { user: { id: "nonexistent_user_id" } };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getMe(req, res, next);
 
@@ -39,7 +40,7 @@ describe("authController User Existence Checks", () => {
       body: { name: "Updated Name" },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await updateDetails(req, res, next);
 

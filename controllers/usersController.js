@@ -2,6 +2,15 @@ const { ErrorResponse } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { User } = require("../models");
 
+const stripSensitiveUserFields = (user) => {
+  const userObj =
+    typeof user.toObject === "function" ? user.toObject() : { ...user };
+  delete userObj.password;
+  delete userObj.resetPasswordToken;
+  delete userObj.resetPasswordExpire;
+  return userObj;
+};
+
 // @description     Get All Users
 // @route           GET /api/v1/users
 // @access          Private/Admin
@@ -13,9 +22,6 @@ exports.getUsers = asyncHandler(async (req, res, next) => {
 // @route           GET /api/v1/users/:id
 // @access          Private/Admin
 exports.getUser = asyncHandler(async (req, res, next) => {
-  // Bolt Optimization: Chain .lean() to bypass document hydration for read-only query
-  // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration
-  // Bolt Optimization: Chain .lean() to bypass document hydration on read-only queries
   const user = await User.findById(req.params.id).lean();
 
   if (!user) {
@@ -35,14 +41,25 @@ exports.getUser = asyncHandler(async (req, res, next) => {
 // @access          Private/Admin
 exports.createUser = asyncHandler(async (req, res, next) => {
   // Prevent mass assignment: explicitly allow only permitted fields
-  const { name, email, password, role } = req.body;
-  const fieldsToCreate = { name, email, password, role };
+  const fieldsToCreate = {
+    name:
+      typeof req.body.name === "string" ? req.body.name.trim() : req.body.name,
+    email:
+      typeof req.body.email === "string"
+        ? req.body.email.trim()
+        : req.body.email,
+    password: req.body.password,
+  };
+  if (req.body.role !== undefined) {
+    fieldsToCreate.role = req.body.role;
+  }
 
   const user = await User.create(fieldsToCreate);
 
+  // Mongoose returns select: false fields on .create(); strip them from the HTTP response
   res.status(201).json({
     success: true,
-    data: user,
+    data: stripSensitiveUserFields(user),
   });
 });
 
@@ -62,12 +79,20 @@ exports.updateUser = asyncHandler(async (req, res, next) => {
   }
 
   // Prevent mass assignment: explicitly allow only permitted fields
-  // Whitelist permitted fields to prevent mass assignment vulnerabilities
-
   const fieldsToUpdate = {};
-  if (req.body.name !== undefined) fieldsToUpdate.name = req.body.name;
-  if (req.body.email !== undefined) fieldsToUpdate.email = req.body.email;
-  if (req.body.role !== undefined) fieldsToUpdate.role = req.body.role;
+  if (req.body.name !== undefined) {
+    fieldsToUpdate.name =
+      typeof req.body.name === "string" ? req.body.name.trim() : req.body.name;
+  }
+  if (req.body.email !== undefined) {
+    fieldsToUpdate.email =
+      typeof req.body.email === "string"
+        ? req.body.email.trim()
+        : req.body.email;
+  }
+  if (req.body.role !== undefined) {
+    fieldsToUpdate.role = req.body.role;
+  }
 
   const user = await User.findByIdAndUpdate(req.params.id, fieldsToUpdate, {
     new: true,

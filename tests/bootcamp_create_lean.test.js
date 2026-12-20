@@ -1,12 +1,13 @@
-const { creteBootcamp } = require("../controllers/bootcampsController");
-const { Bootcamp } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Bootcamp: {
-    findOne: jest.fn(),
-    create: jest.fn(),
+    findOne: vi.fn(),
+    create: vi.fn(),
   },
 }));
+
+const { creteBootcamp } = require("../controllers/bootcampsController");
+const { Bootcamp } = require("../models");
 
 describe("creteBootcamp Optimization", () => {
   let req, res, next;
@@ -17,17 +18,17 @@ describe("creteBootcamp Optimization", () => {
       body: { name: "Test Bootcamp" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   it("should chain .select('_id') and .lean() on Bootcamp.findOne", async () => {
     const mockQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue(null),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue(null),
     };
     Bootcamp.findOne.mockReturnValue(mockQuery);
     Bootcamp.create.mockResolvedValue({

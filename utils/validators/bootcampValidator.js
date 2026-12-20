@@ -1,29 +1,40 @@
-const Joi = require("joi");
+const { z } = require("zod");
 
-const bootcampSchema = Joi.object({
-  name: Joi.string().max(100).required(),
-  description: Joi.string().max(500).required(),
-  website: Joi.string().uri().optional(),
-  phone: Joi.string().max(20).optional(),
-  email: Joi.string().email().optional(),
-  address: Joi.string().required(),
-  careers: Joi.array()
-    .items(
-      Joi.string().valid(
+const httpUrlSchema = z
+  .url("Please use a valid URL with HTTP or HTTPS")
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "URL must use http or https protocol");
+
+const bootcampSchema = z.looseObject({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().min(1).max(500),
+  website: httpUrlSchema.optional(),
+  phone: z.string().max(20).optional(),
+  email: z.email("Please provide a valid email").optional(),
+  address: z.string().trim().min(1),
+  careers: z
+    .array(
+      z.enum([
         "Web Development",
         "Mobile Development",
         "UI/UX",
         "Data Science",
         "Business",
         "Other",
-      ),
+      ]),
     )
-    .required(),
-  housing: Joi.boolean().optional(),
-  jobAssistance: Joi.boolean().optional(),
-  jobGuarantee: Joi.boolean().optional(),
-  acceptGi: Joi.boolean().optional(),
-}).unknown(true);
+    .min(1, "Please select at least one career"),
+  housing: z.boolean().optional(),
+  jobAssistance: z.boolean().optional(),
+  jobGuarantee: z.boolean().optional(),
+  acceptGi: z.boolean().optional(),
+});
 
 module.exports = {
   bootcampSchema,

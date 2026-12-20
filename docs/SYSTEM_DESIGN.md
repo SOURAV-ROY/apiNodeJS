@@ -1,14 +1,14 @@
 # System Design Document
 
-| Field            | Value                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| System           | bootcamp-api (`apiNodeJS`)                                                                              |
-| Document version | 2.0                                                                                                     |
-| Status           | Draft — lifecycle architecture proposed, not yet implemented                                            |
-| Owner            | SOURAV ROY                                                                                              |
-| Last updated     | 2026-12-20                                                                                              |
-| Base API         | `/api/v1`                                                                                               |
-| Companion docs   | [PRODUCT_OVERVIEW.md](./PRODUCT_OVERVIEW.md) · [PRD_BOOTCAMP_LIFECYCLE.md](./PRD_BOOTCAMP_LIFECYCLE.md) |
+| Field            | Value                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| System           | bootcamp-api (`apiNodeJS`)                                                                                 |
+| Document version | 3.0                                                                                                        |
+| Status           | Sections 1–5, 8–10, 12.1, 15.1 reflect implemented production codebase · lifecycle sections **[PROPOSED]** |
+| Owner            | SOURAV ROY                                                                                                 |
+| Last updated     | 2026-12-20                                                                                                 |
+| Base API         | `/api/v1`                                                                                                  |
+| Companion docs   | [PRODUCT_OVERVIEW.md](./PRODUCT_OVERVIEW.md) · [PRD_BOOTCAMP_LIFECYCLE.md](./PRD_BOOTCAMP_LIFECYCLE.md)    |
 
 > **Reading this document.** Sections 1–5 and 8–10 describe the system **as it exists today**, verified against the code. Sections 6, 7, and 11–14 describe the **proposed lifecycle architecture**. Anything marked **[PROPOSED]** is not yet implemented. Anything marked **[CONFLICT]** is an existing constraint that must change.
 
@@ -39,7 +39,7 @@
 
 ### 1.1 What exists today
 
-A RESTful API for a **bootcamp directory**. Publishers list schools, attach courses, users leave public reviews. Built on Express 5 + Mongoose 9 with JWT auth, RBAC, Joi validation, geospatial search, file upload, and Swagger docs.
+A RESTful API for a **bootcamp directory**. Publishers list schools, attach courses, users leave public reviews. Built on Express 5 + Mongoose 9 with `jose` HS256 JWT auth, RBAC (`403`), Zod 4 validation, geospatial search, SVG-rejecting bounded file upload, structured `requestLogger`, `/health`, JSON `404`, and Swagger docs.
 
 Current capabilities:
 
@@ -103,7 +103,7 @@ graph TD
 
         subgraph BusinessLogic [Inline Business Logic]
             Auth[protect / authorize]
-            Val[Joi validate]
+            Val[Zod 4 validate]
             Geo[Geocoder]
             File[File Upload]
             Mail[Nodemailer]
@@ -245,36 +245,36 @@ Multi-document writes run inside a MongoDB session. This requires a **replica se
 
 ### 3.1 Runtime
 
-| Component | Version (from `package.json`) |
-| --------- | ----------------------------- |
-| Node.js   | `>=20.15.0`                   |
-| Express   | `^5.2.1`                      |
-| Mongoose  | `^9.9.1`                      |
-| Joi       | `^18.2.9`                     |
-| Jest      | `^30.2.0`                     |
-| Supertest | `^7.1.4`                      |
+| Component | Installed version (`package-lock.json`) |
+| --------- | --------------------------------------- |
+| Node.js   | `>=22.18.0` (`.nvmrc`: `22.18.0`)       |
+| Express   | `5.3.0` (`^5.3.0`)                      |
+| Mongoose  | `9.13.6` (`mongodb@7.9.1`)              |
+| Zod       | `4.6.7` (`^4.6.7`)                      |
+| Vitest    | `5.1.2` (`^5.1.2`)                      |
+| Supertest | `7.3.2` (`^7.3.2`)                      |
 
 ### 3.2 Security dependencies
 
-| Package                                                | Purpose                                          |
-| ------------------------------------------------------ | ------------------------------------------------ |
-| `helmet` `^8.0.0`                                      | Security headers                                 |
-| `express-rate-limit` `^7.4.1`                          | Rate limiting (global: 100 req / 10 min)         |
-| `hpp` `^0.2.3`                                         | HTTP parameter pollution                         |
-| `cors` `^2.8.5`                                        | CORS                                             |
-| `lusca` `^1.7.0`                                       | CSRF (enabled when `NODE_ENV !== "development"`) |
-| `express-mongo-sanitize` `^2.2.0`                      | NoSQL operator injection                         |
-| `bcryptjs` `^2.4.3`                                    | Password hashing                                 |
-| `jsonwebtoken` `^9.0.2`                                | JWT                                              |
-| `express-session` `^1.18.2` + `connect-mongo` `^6.0.0` | Session store                                    |
+| Package                                              | Purpose                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| `helmet` `9.0.0`                                     | Security headers (requires Node `>=22.0.0`)                 |
+| `express-rate-limit` `8.7.6`                         | Named `rateLimit`, `trust proxy: 1` (global: 100 / 10 min)  |
+| `hpp` `0.2.3`                                        | HTTP parameter pollution                                    |
+| `cors` `2.8.6`                                       | Configurable `CORS_ORIGIN` allowlist (`credentials: true`)  |
+| `lusca` `1.7.0`                                      | CSRF (enabled when `NODE_ENV !== "development"`)            |
+| `express-mongo-sanitize` `2.2.0`                     | In-place NoSQL operator injection defense (Express 5 safe)  |
+| `bcryptjs` `3.0.3`                                   | Password hashing                                            |
+| `jose` `5.10.0`                                      | Async HS256 JWT (`SignJWT` / `jwtVerify`, pinned algorithm) |
+| `express-session` `1.19.0` + `connect-mongo` `6.0.0` | Encrypted MongoDB session store                             |
 
-> `xss-clean` is installed but **commented out** in `index.js` — it is incompatible with Express 5. XSS defence currently relies on Helmet's CSP and not rendering user content server-side.
+> `xss-clean` was **removed**. XSS defence relies on JSON-only API responses, `helmet` 9 headers, and rejecting `image/svg+xml` uploads.
 
 ### 3.3 Utility dependencies
 
-`dotenv`, `morgan`, `express-fileupload`, `node-geocoder`, `nodemailer`, `slugify`, `colors`, `cookie-parser`, `swagger-ui-express`.
+`dotenv` (`18.0.10`, `quiet: true`), `morgan`, `express-fileupload` (`1.6.0`, bounded `413`), `node-geocoder`, `nodemailer` (`10.6.8`), `slugify` (`1.6.9`), `chalk` (`4.1.2`), `cookie-parser`, `swagger-ui-express`.
 
-Dev: `nodemon`, `prettier`, `@babel/node`, `babel-jest`, `babel-plugin-module-resolver`, `@faker-js/faker`.
+Dev: `vitest` (`5.1.2`), `mongodb-memory-server` (`12.1.0`, fallback), `nodemon` (`3.1.14`), `prettier` (`3.10.3`), `supertest` (`7.3.2`), `@faker-js/faker` (`10.6.0`). Jest and Babel were removed.
 
 ### 3.4 New dependencies **[PROPOSED]**
 
@@ -295,18 +295,20 @@ Do not add a dependency until the phase that needs it (see §14).
 
 ```
 apiNodeJS/
-├── index.js                  # App wiring, middleware, router mounting
-├── db/db.js                  # Mongoose connection
-├── config/config.json        # hostname, etc.
-├── routes/                   # bootcamps, courses, auth, users, reviews, index
-├── controllers/              # matching controllers + index barrel
+├── index.js                  # App wiring, env checks, /health, requireDb, routes, JSON 404, graceful shutdown
+├── db/db.js                  # Cached Mongoose connection (global.__mongooseConn)
+├── config/config.json        # Bare hostname fallback ("bootcamps.vercel.app") — USED by forgotPassword
+├── routes/                   # bootcamps, courses, auth, users, reviews, named index barrel
+├── controllers/              # matching controllers + explicit named index barrel
 ├── models/                   # Bootcamp, Course, Review, User + index barrel
-├── middleware/               # auth, advancedResults, validate, error, logger, async, index
-├── utils/                    # ErrorResponse, geocoder, sendMail, validators/
+├── middleware/               # auth (jose), advancedResults, validate (zod), error, requestLogger, logger, async, named index
+├── utils/                    # ErrorResponse, geocoder, sendMail, validators/ (Zod 4), csrf/
+├── vitest.config.mjs         # Vitest 5 config
+├── .github/workflows/ci.yml  # GitHub Actions CI
 └── _data/                    # Seed JSON
 ```
 
-**Barrel exports:** `models/index.js`, `controllers/index.js`, `middleware/index.js`, `routes/index.js`, `utils/validators/index.js`. New modules must be registered in the relevant barrel or they will not resolve.
+**Barrel exports:** `models/index.js`, `controllers/index.js`, `middleware/index.js`, `routes/index.js`, `utils/index.js`, and `utils/validators/index.js` all use **explicit named/namespaced exports**.
 
 ### 4.2 Component responsibilities
 
@@ -330,14 +332,15 @@ Mongoose schemas, indexes, hooks (password hashing, slug generation, geocoding),
 
 #### Middleware (`middleware/`)
 
-| Module               | Exports                               | Behaviour                                                                                                     |
-| -------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `auth.js`            | `protect`, `authorize`                | JWT from header/cookie; role gate                                                                             |
-| `validate.js`        | `validate(schema, property = "body")` | Joi, `abortEarly: false`, collects a `{ path: message }` map into `ErrorResponse(msg, 400, errors, property)` |
-| `advancedResults.js` | `advancedResults(model, populate)`    | Sanitises query, builds operators, `.lean()`, runs `countDocuments` + query concurrently, caps `limit` at 50  |
-| `error.js`           | `errorHandler`                        | CastError → 404, `11000` → 400, ValidationError → 400; emits structured JSON log                              |
-| `async.js`           | `asyncHandler`                        | Wraps async controllers, forwards rejections to `next`                                                        |
-| `logger.js`          | `logger`                              | Request logging                                                                                               |
+| Module               | Exports                               | Behaviour                                                                                                                         |
+| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.js`            | `protect`, `authorize`                | `jose` HS256 JWT from header/cookie; `403` role gate                                                                              |
+| `validate.js`        | `validate(schema, property = "body")` | Zod 4 `safeParse`, collects `{ path: message }` map into `ErrorResponse(msg, 400, errors, property)` without mutating `req.query` |
+| `advancedResults.js` | `advancedResults(model, populate)`    | Sanitises query, transforms only nested operator keys, blocks `+password`, single `.lean()`, `Promise.all`, caps `limit` at 50    |
+| `error.js`           | `errorHandler`                        | `CastError` → 404, `11000` → 400, `ValidationError` → 400, bad JSON → 400, `413` → 413; hides `stack` in HTTP response            |
+| `async.js`           | `asyncHandler`                        | Returns Promise and forwards async rejections to `next`                                                                           |
+| `requestLogger.js`   | `requestLogger`                       | Structured JSON logger with single-emit guard & header/body redaction (**wired in `index.js`**, skips `test`)                     |
+| `logger.js`          | `logger`                              | Legacy `chalk` logger (exported, not mounted)                                                                                     |
 
 #### Utilities (`utils/`)
 
@@ -496,7 +499,7 @@ erDiagram
         string weeks
         number tuition
         string minimumSkill
-        boolean scholarshipAvailable
+        boolean scholarshipsAvailable
         ObjectId bootcamp FK
         ObjectId user FK
     }
@@ -513,12 +516,12 @@ erDiagram
 
 ### 5.2 Model notes
 
-| Model      | Key behaviours                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `User`     | bcrypt pre-save hook; `getSignedJwtToken()`, `matchPassword()`, `getResetPasswordToken()`; `password` is `select: false` |
-| `Bootcamp` | slug + geocode pre-save hooks; `2dsphere` index on `location`; virtual `courses`; cascade delete courses                 |
-| `Course`   | `bootcamp` ref required; cascade on bootcamp delete                                                                      |
-| `Review`   | unique compound index `(bootcamp, user)`                                                                                 |
+| Model      | Key behaviours                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `User`     | `timestamps: true`, RFC email regex, `bcryptjs` 3 hook, `jose` `async getSignedJwtToken()`, `matchPassword()`, `getResetPasswordToken()`; `password` is `select: false`         |
+| `Bootcamp` | guarded slug + fail-open geocode pre-save hooks; `slug` index; `photo: "no-photo.jpg"`; `2dsphere` index on `location`; virtual `courses`; cascade delete **courses & reviews** |
+| `Course`   | `scholarshipsAvailable` (plural); `bootcamp` ref required; cascade on bootcamp delete                                                                                           |
+| `Review`   | unique compound index `(bootcamp, user)`; cascade on bootcamp delete                                                                                                            |
 
 ### 5.3 Existing constraints that block the lifecycle **[CONFLICT]**
 
@@ -527,7 +530,7 @@ erDiagram
 | C1  | `models/UserModel.js:19-23`                | `role` enum is `["user", "publisher", "admin"]`, default `"user"` | Add `student`, `instructor`, `mentor`, `career_coach`. Default for **new** registrations → `student`; existing `user` records unchanged                      |
 | C2  | `controllers/bootcampsController.js:55-63` | Non-admin publishers may create exactly **one** bootcamp, ever    | A platform running multiple cohorts across multiple bootcamps cannot work. Relax behind a feature flag, or introduce an `Organization` layer (open question) |
 | C3  | `models/index.js`                          | Exports 4 models                                                  | Register all 16 new models                                                                                                                                   |
-| C4  | `controllers/index.js`                     | Spreads 5 controllers                                             | Register new controllers                                                                                                                                     |
+| C4  | `controllers/index.js`                     | **Explicit named exports (31)**                                   | Register new controllers (collision risk removed)                                                                                                            |
 | C5  | `db/db.js`                                 | Plain `mongoose.connect`, no replica-set requirement              | Document and enforce replica set for transaction support                                                                                                     |
 | C6  | `seeder.js`                                | Deletes 4 collections concurrently                                | Extend with lifecycle collections in dependency order                                                                                                        |
 | C7  | `routes/index.js`                          | Mounts 5 routers                                                  | Mount lifecycle routers                                                                                                                                      |
@@ -849,12 +852,12 @@ Order matters: params validation first (cheap, fails fast), then authentication,
 
 ### 8.4 Validation strategy
 
-- One Joi schema per resource **and per action** — `create`, `update`, `grade`, `decision`, `publish`
-- Params and query reuse `commonValidator.idSchema` / `querySchema`
-- **Write schemas reject unknown keys.** Grading and decision payloads must not accept arbitrary fields — this is the mass-assignment defence
+- One **Zod 4** schema per resource **and per action** — `create`, `update`, `grade`, `decision`, `publish`
+- Params and query reuse `commonValidator.idSchema` / `querySchema` / `radiusParamsSchema`
+- **Write schemas reject unknown keys** in new lifecycle endpoints (strict `z.object`). Existing controllers also explicitly whitelist fields
 - Every `:id` param validated as 24-char hex
 
-> `querySchema` uses `.unknown(true)` to permit arbitrary filters. That is correct for reads. Do **not** copy the pattern into write schemas.
+> `querySchema` uses `z.looseObject` to permit arbitrary filters. That is correct for reads. Do **not** copy the pattern into lifecycle write schemas.
 
 ### 8.5 Server-derived fields
 
@@ -867,9 +870,9 @@ These are never read from the request body: `user`, `createdBy`, `reviewedBy`, `
 ### 9.1 Middleware stack (current, in order)
 
 ```
-express.json → trust proxy → cookieParser → logger → morgan(dev)
-  → fileUpload → mongoSanitize → helmet → rateLimit → hpp → cors
-  → session → csrf(non-dev) → static → routes → swagger → errorHandler
+trust proxy (1) → express.json → cookieParser → requestLogger (non-test) → morgan(dev)
+  → bounded fileUpload (413) → mongoSanitize → helmet 9 → rateLimit v8 → hpp → cors (CORS_ORIGIN)
+  → session → csrf(non-dev) → static → /health & requireDb+routes & /docs → JSON 404 → errorHandler
 ```
 
 Notes:
@@ -877,11 +880,11 @@ Notes:
 - `mongoSanitize` runs **in place** on `body`, `params`, `headers`, `query` (Express 5 compatible)
 - CSRF via `lusca` is active in every environment except `development`
 - Session store is `connect-mongo` outside test, avoiding `MemoryStore` leaks
-- Global rate limit: 100 requests / 10 min, keyed on IP + `x-forwarded-for`
+- Global rate limit: 100 requests / 10 min under `trust proxy: 1` (default `req.ip` key, no spoofable header)
 
 ### 9.2 Authentication
 
-JWT, 30-day default expiry, delivered as Bearer header or `httpOnly`, `sameSite: "strict"` cookie (`secure` in production). bcrypt hashing. Password reset tokens are SHA-256 hashed with a 10-minute expiry.
+`jose` HS256 JWT (pinned algorithm verification), 30-day default expiry, delivered as Bearer header or `httpOnly`, `sameSite: "strict"` cookie (`secure` in production). `bcryptjs` 3 hashing. Password reset tokens are SHA-256 hashed with a 10-minute expiry (`APP_URL` or bare `config.hostname`).
 
 ### 9.3 Authorisation model **[PROPOSED]**
 
@@ -920,7 +923,7 @@ flowchart TD
 
 | Risk                       | Control                                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Mass assignment on grading | Strict Joi schemas, server-derived `gradedBy`                                                                                                    |
+| Mass assignment on grading | Strict Zod 4 schemas, server-derived `gradedBy`                                                                                                  |
 | Score tampering            | Scores computed server-side from rubric entries; client sends rubric scores only                                                                 |
 | Cross-student data leak    | `enrollmentOwner` middleware returns 404 on mismatch                                                                                             |
 | Cohort scope escape        | `cohortMember` resolves cohort from any nested ID                                                                                                |
@@ -931,15 +934,11 @@ flowchart TD
 | Audit tampering            | `AuditLog` is append-only — no update or delete routes exist                                                                                     |
 | PII in logs                | `auditService` redacts resume URLs, contact fields, and tokens before writing                                                                    |
 
-### 9.5 Existing security debt to address
+### 9.5 Security debt status
 
-| Item                                 | Location                                  | Action                                                                                                                |
-| ------------------------------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `xss-clean` disabled                 | `index.js`                                | Decide: remove the dependency, or replace with explicit input escaping. Do not leave a commented-out security control |
-| CORS wide open                       | `app.use(cors())`                         | Restrict origins before exposing lifecycle data                                                                       |
-| Rate limit keyed on spoofable header | `keyGenerator` includes `x-forwarded-for` | `trust proxy` is on, so `req.ip` is already correct — the header term weakens the key                                 |
-| Single global rate limit             | 100 / 10 min                              | Add per-endpoint limits for uploads, application submit, and code-review comments                                     |
-| Duplicate bootcamp-creation guard    | `bootcampsController.js:46-63`            | Six stacked identical optimisation comments; consolidate when relaxing the rule                                       |
+Previously identified items **now resolved**: `xss-clean` removed, `CORS_ORIGIN` allowlist added, spoofable `x-forwarded-for` rate-limit key removed (`trust proxy: 1` + `express-rate-limit` v8), `console.log(decoded)` removed, `image/svg+xml` rejected, `413` `fileUpload` cap added, `advancedResults` operator/`+password` hardened, `createUser` secret stripping, ownership `403`, `APP_URL`/bare `config.hostname`, and `>=32`-char production secret checks.
+
+Remaining items for lifecycle: add per-endpoint limits for uploads/submissions/comments, and consolidate repeated comments in `bootcampsController.js` when relaxing the one-bootcamp-per-publisher rule.
 
 ---
 
@@ -1099,7 +1098,7 @@ graph TD
     Express --> Static[Local Filesystem — ephemeral]
 ```
 
-Environment config: `.env` (uncommitted), `config/config.json`, `vercel.json`. Production hard-fails without `SESSION_SECRET`, `JWT_SECRET`, `MONGO_URI`; dev/test get safe fallbacks.
+Environment config: `.env` (gitignored), `config/config.json` (bare hostname fallback), `vercel.json` (v2 `rewrites` → `/index.js`, use **Express** Framework Preset), `.nvmrc` (`22.18.0`), and `.github/workflows/ci.yml` (Node `22.x`/`24.x`, `mongo:8`). Production hard-fails without `MONGO_URI`, `SESSION_SECRET` (`>=32` chars), and `JWT_SECRET` (`>=32` chars). `db/db.js` caches the Mongoose connection across serverless invocations and `requireDb` skips `/`, `/health`, `/docs`, and `/api/v1/auth/csrf-token`.
 
 ### 12.2 Lifecycle requirements **[PROPOSED]**
 
@@ -1201,7 +1200,7 @@ This keeps unfinished stages unreachable in production without shipping a broken
 
 ### 15.1 Current
 
-Jest 30 + Supertest 7, tests in `tests/`, `npm test` runs `jest --detectOpenHandles`. Babel module resolution is configured via `babel-plugin-module-resolver`. `@faker-js/faker` is available for fixtures.
+**Vitest 5.1.2** + Supertest 7 (`79` files in `tests/` + `utils/csrf/verify_csrf.test.js` = **80/80 files, 255/255 tests passing** in `73.05s`). `npm test` runs `vitest run` and `npm run test:watch` runs `vitest`. `vitest.config.mjs` uses `tests/globalSetup.mjs` (respecting `MONGO_URI_TEST` in CI `services: mongo:8` and falling back to `mongodb-memory-server` locally) and `tests/helpers/cjsMock.js`. `@faker-js/faker` is available for fixtures. Jest and Babel were removed.
 
 ### 15.2 Lifecycle additions **[PROPOSED]**
 
@@ -1281,7 +1280,7 @@ The two blocking constraints are the role enum (`UserModel.js:19-23`) and the on
 
 ---
 
-**Document version**: 2.0
+**Document version**: 3.0
 **Last updated**: 2026-12-20
 **Maintained by**: SOURAV ROY
-**Supersedes**: v1.1 (2026-03-10)
+**Supersedes**: v2.0 (2026-12-20)

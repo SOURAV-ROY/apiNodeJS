@@ -1,7 +1,17 @@
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
+const { SignJWT } = require("jose");
+
+const EMAIL_REGEX =
+  /^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+\-.]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+
+const getJwtSecret = () => {
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is not defined");
+  }
+  return new TextEncoder().encode(process.env.JWT_SECRET);
+};
 
 const UserSchema = new mongoose.Schema(
   {
@@ -13,7 +23,7 @@ const UserSchema = new mongoose.Schema(
       type: String,
       required: [true, "Please Add A An email"],
       unique: true,
-      match: [/^\w+@[a-zA-Z_]+?\.[a-zA-Z]{2,3}$/, "Please add a valid email"],
+      match: [EMAIL_REGEX, "Please add a valid email"],
     },
     // Security control: Include 'admin' in role enum for proper RBAC validation during user administration
     role: {
@@ -37,7 +47,7 @@ const UserSchema = new mongoose.Schema(
     },
   },
   {
-    timestamp: true,
+    timestamps: true,
   },
 );
 
@@ -51,11 +61,13 @@ UserSchema.pre("save", async function () {
   this.password = await bcrypt.hash(this.password, salt);
 });
 
-//Sign JWT and Return *********************************
-UserSchema.methods.getSignedJwtToken = function () {
-  return jwt.sign({ id: this._id, name: this.name }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE,
-  });
+// Sign JWT and Return *********************************
+UserSchema.methods.getSignedJwtToken = async function () {
+  return new SignJWT({ id: this._id.toString(), name: this.name })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(process.env.JWT_EXPIRE || "30d")
+    .sign(getJwtSecret());
 };
 
 //Match user entered password to hashed password ***************

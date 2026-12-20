@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const chalk = require("chalk");
 
 const CourseSchema = new mongoose.Schema(
   {
@@ -47,13 +48,9 @@ const CourseSchema = new mongoose.Schema(
   },
 );
 
-// Course.goFish()
-// const courses = Course.find();
-// courses.goFish();
-
-//Static method to get avg of course tuition ********
+// Static method to get avg of course tuition ********
 CourseSchema.statics.getAverageCost = async function (bootcampId) {
-  console.log("Calculate Average Cost...".blue);
+  console.log(chalk.blue("Calculate Average Cost..."));
 
   const obj = await this.aggregate([
     {

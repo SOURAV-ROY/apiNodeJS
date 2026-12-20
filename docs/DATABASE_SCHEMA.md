@@ -1,14 +1,14 @@
 # Database Schema
 
-| Field | Value |
-| --- | --- |
-| System | bootcamp-api (`apiNodeJS`) |
-| Document version | 1.0 |
-| Status | Sections 1–7 implemented and verified · Sections 8–9 proposed, not yet built |
-| Owner | SOURAV ROY |
-| Last updated | 2026-12-20 |
-| Database | MongoDB (Mongoose 9.9.1 · driver 7.5.0) |
-| Companion docs | [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) · [PROJECT_FLOW.md](./PROJECT_FLOW.md) · [API_REFERENCE.md](./API_REFERENCE.md) · [DEPENDENCIES.md](./DEPENDENCIES.md) |
+| Field            | Value                                                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| System           | bootcamp-api (`apiNodeJS`)                                                                                                                                    |
+| Document version | 2.0                                                                                                                                                           |
+| Status           | Sections 1–7 implemented and updated for current codebase · Sections 8–9 proposed                                                                             |
+| Owner            | SOURAV ROY                                                                                                                                                    |
+| Last updated     | 2026-12-20                                                                                                                                                    |
+| Database         | MongoDB (Mongoose 9.13.6 · driver `mongodb@7.9.1`)                                                                                                            |
+| Companion docs   | [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) · [PROJECT_FLOW.md](./PROJECT_FLOW.md) · [API_REFERENCE.md](./API_REFERENCE.md) · [DEPENDENCIES.md](./DEPENDENCIES.md) |
 
 > **How to read this.** Sections 1–7 document the schema **as it exists**, read from `models/*.js` and cross-checked against the live `bnodeapi` database (collections, indexes, and real document shapes). Sections 8–9 are **[PROPOSED]** lifecycle collections. Claims marked **[VERIFIED]** were confirmed by executing against MongoDB, not by reading code.
 
@@ -17,6 +17,7 @@
 ## Table of Contents
 
 **Implemented**
+
 1. [Overview](#1-overview)
 2. [`users`](#2-users)
 3. [`bootcamps`](#3-bootcamps)
@@ -25,9 +26,7 @@
 6. [`sessions`](#6-sessions)
 7. [Cross-cutting behaviour](#7-cross-cutting-behaviour)
 
-**Proposed**
-8. [Lifecycle collections](#8-lifecycle-collections) **[PROPOSED]**
-9. [Lifecycle indexes](#9-lifecycle-indexes) **[PROPOSED]**
+**Proposed** 8. [Lifecycle collections](#8-lifecycle-collections) **[PROPOSED]** 9. [Lifecycle indexes](#9-lifecycle-indexes) **[PROPOSED]**
 
 10. [Schema issues found](#10-schema-issues-found)
 11. [Verification performed](#11-verification-performed)
@@ -40,13 +39,13 @@
 
 Live `bnodeapi` database:
 
-| Collection | Model file | Docs (local) | Purpose |
-| --- | --- | --- | --- |
-| `users` | `models/UserModel.js` | 16 | Accounts, auth, roles |
-| `bootcamps` | `models/BootcampModel.js` | 4 | Bootcamp listings with geocoded location |
-| `courses` | `models/CourseModel.js` | 9 | Courses belonging to a bootcamp |
-| `reviews` | `models/ReviewModel.js` | 8 | Public user reviews of a bootcamp |
-| `sessions` | *(connect-mongo)* | 0 | Express session store |
+| Collection  | Model file                | Docs (local) | Purpose                                  |
+| ----------- | ------------------------- | ------------ | ---------------------------------------- |
+| `users`     | `models/UserModel.js`     | 16           | Accounts, auth, roles                    |
+| `bootcamps` | `models/BootcampModel.js` | 4            | Bootcamp listings with geocoded location |
+| `courses`   | `models/CourseModel.js`   | 9            | Courses belonging to a bootcamp          |
+| `reviews`   | `models/ReviewModel.js`   | 8            | Public user reviews of a bootcamp        |
+| `sessions`  | _(connect-mongo)_         | 0            | Express session store                    |
 
 `models/index.js` exports exactly four models: `Bootcamp`, `Course`, `Review`, `User`. **A new model is invisible until registered there.**
 
@@ -68,12 +67,14 @@ erDiagram
         string role "user|publisher|admin"
         string resetPasswordToken "select:false"
         date resetPasswordExpire "select:false"
+        date createdAt
+        date updatedAt
     }
 
     BOOTCAMP {
         ObjectId _id PK
         string name
-        string slug "NOT unique"
+        string slug "indexed, NOT unique"
         string description
         string website
         string phone
@@ -123,13 +124,13 @@ erDiagram
 
 MongoDB has no foreign keys. Every `ObjectId` reference below is **unvalidated at the database level** — Mongoose `ref` only enables `.populate()`, it does not enforce existence.
 
-| Reference | On parent delete | Result |
-| --- | --- | --- |
-| `Course.bootcamp → Bootcamp` | **Cascaded** — `pre("deleteOne")` removes all courses | Clean |
-| `Review.bootcamp → Bootcamp` | **Not cascaded** | Orphaned reviews **[VERIFIED — live DB has 0 orphans only because no bootcamp has been deleted]** |
-| `Bootcamp.user → User` | **Not cascaded** | Orphaned bootcamps |
-| `Course.user → User` | **Not cascaded** | Orphaned courses |
-| `Review.user → User` | **Not cascaded** | Orphaned reviews |
+| Reference                    | On parent delete                                                      | Result             |
+| ---------------------------- | --------------------------------------------------------------------- | ------------------ |
+| `Course.bootcamp → Bootcamp` | **Cascaded** — `pre("deleteOne")` removes all courses                 | Clean              |
+| `Review.bootcamp → Bootcamp` | **Cascaded** — `pre("deleteOne")` removes all reviews (`Promise.all`) | Clean              |
+| `Bootcamp.user → User`       | **Not cascaded**                                                      | Orphaned bootcamps |
+| `Course.user → User`         | **Not cascaded**                                                      | Orphaned courses   |
+| `Review.user → User`         | **Not cascaded**                                                      | Orphaned reviews   |
 
 Deleting a user leaves their bootcamps, courses, and reviews behind with dangling `user` references. Those documents remain publicly readable.
 
@@ -137,21 +138,22 @@ Deleting a user leaves their bootcamps, courses, and reviews behind with danglin
 
 Live indexes, confirmed against the running database:
 
-| Collection | Index | Keys | Unique |
-| --- | --- | --- | --- |
-| `users` | `email_1` | `{ email: 1 }` | **Yes** |
-| `bootcamps` | `location.coordinates_2dsphere` | `{ location.coordinates: "2dsphere" }` | No |
-| `bootcamps` | `user_1` | `{ user: 1 }` | No |
-| `courses` | `bootcamp_1` | `{ bootcamp: 1 }` | No |
-| `courses` | `user_1` | `{ user: 1 }` | No |
-| `reviews` | `bootcamp_1` | `{ bootcamp: 1 }` | No |
-| `reviews` | `user_1` | `{ user: 1 }` | No |
-| `reviews` | `bootcamp_1_user_1` | `{ bootcamp: 1, user: 1 }` | **Yes** |
-| `sessions` | `expires_1` | `{ expires: 1 }` | TTL, `expireAfterSeconds: 0` |
+| Collection  | Index                           | Keys                                   | Unique                           |
+| ----------- | ------------------------------- | -------------------------------------- | -------------------------------- |
+| `users`     | `email_1`                       | `{ email: 1 }`                         | **Yes**                          |
+| `bootcamps` | `location.coordinates_2dsphere` | `{ location.coordinates: "2dsphere" }` | No                               |
+| `bootcamps` | `slug_1`                        | `{ slug: 1 }`                          | No (added in `BootcampModel.js`) |
+| `bootcamps` | `user_1`                        | `{ user: 1 }`                          | No                               |
+| `courses`   | `bootcamp_1`                    | `{ bootcamp: 1 }`                      | No                               |
+| `courses`   | `user_1`                        | `{ user: 1 }`                          | No                               |
+| `reviews`   | `bootcamp_1`                    | `{ bootcamp: 1 }`                      | No                               |
+| `reviews`   | `user_1`                        | `{ user: 1 }`                          | No                               |
+| `reviews`   | `bootcamp_1_user_1`             | `{ bootcamp: 1, user: 1 }`             | **Yes**                          |
+| `sessions`  | `expires_1`                     | `{ expires: 1 }`                       | TTL, `expireAfterSeconds: 0`     |
 
 Every collection also has the default `_id_` index.
 
-**Notably absent:** there is **no index on `bootcamps.slug`**, despite `slug` being a URL-facing field. See §10.2.
+`bootcamps.slug` is now indexed (`{ slug: 1 }`, non-unique). See §10.1.
 
 ---
 
@@ -161,78 +163,54 @@ Every collection also has the default `_id_` index.
 
 ### 2.1 Fields
 
-| Field | Type | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `_id` | ObjectId | auto | — | Primary key |
-| `name` | String | **Yes** | — | — |
-| `email` | String | **Yes** | — | `unique: true`; regex `/^\w+@[a-zA-Z_]+?\.[a-zA-Z]{2,3}$/` |
-| `role` | String | No | `"user"` | `enum: ["user", "publisher", "admin"]` |
-| `password` | String | **Yes** | — | `minlength: 6`, `select: false`, bcrypt-hashed |
-| `resetPasswordToken` | String | No | — | `select: false`, SHA-256 hex |
-| `resetPasswordExpire` | Date | No | — | `select: false`, +10 min from issue |
-| `__v` | Number | auto | `0` | Mongoose version key |
+| Field                     | Type     | Required | Default  | Constraints                                                         |
+| ------------------------- | -------- | -------- | -------- | ------------------------------------------------------------------- |
+| `_id`                     | ObjectId | auto     | —        | Primary key                                                         |
+| `name`                    | String   | **Yes**  | —        | —                                                                   |
+| `email`                   | String   | **Yes**  | —        | `unique: true`; RFC-friendly `EMAIL_REGEX` matching Zod `z.email()` |
+| `role`                    | String   | No       | `"user"` | `enum: ["user", "publisher", "admin"]`                              |
+| `password`                | String   | **Yes**  | —        | `minlength: 6`, `select: false`, `bcryptjs` 3 hashed                |
+| `resetPasswordToken`      | String   | No       | —        | `select: false`, SHA-256 hex                                        |
+| `resetPasswordExpire`     | Date     | No       | —        | `select: false`, +10 min from issue                                 |
+| `createdAt` / `updatedAt` | Date     | auto     | —        | `timestamps: true` (**fixed**)                                      |
+| `__v`                     | Number   | auto     | `0`      | Mongoose version key                                                |
 
-### 2.2 Timestamps — **missing**
+### 2.2 Timestamps — **fixed**
 
-```js
-{
-  timestamp: true,   // ← typo: should be "timestamps"
-}
-```
-
-`timestamp` is not a recognised Mongoose option, so it is **silently ignored**. Live documents confirm it:
-
-```
-USER keys: _id, name, email, role, password, __v
-has createdAt? false | has updatedAt? false
-```
-
-**[VERIFIED]** No user document has `createdAt` or `updatedAt`. There is no way to answer "when was this account created?" — which matters for audit, GDPR, and cohort analytics. Every other model has working timestamps.
+`UserSchema` now configures `{ timestamps: true }` (fixing the earlier `timestamp: true` typo), so newly created and updated user documents record `createdAt` and `updatedAt`. Note: historical user documents inserted before the fix will not have these fields unless backfilled.
 
 ### 2.3 Hooks
 
-| Hook | Behaviour |
-| --- | --- |
-| `pre("save")` | Skips if `!this.isModified("password")`; otherwise `bcrypt.genSalt(10)` → `bcrypt.hash`. Salt rounds are hardcoded |
+| Hook          | Behaviour                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `pre("save")` | Skips if `!this.isModified("password")`; otherwise `bcryptjs` 3 `genSalt(10)` → `hash`. Salt rounds are hardcoded |
 
 ### 2.4 Methods
 
-| Method | Behaviour |
-| --- | --- |
-| `getSignedJwtToken()` | `jwt.sign({ id, name }, JWT_SECRET, { expiresIn: JWT_EXPIRE })` |
-| `matchPassword(entered)` | `bcrypt.compare` against the stored hash |
-| `getResetPasswordToken()` | Generates 20 random bytes as hex; stores the **SHA-256 hash**; sets `resetPasswordExpire` to +10 minutes; returns the **unhashed** token for emailing |
+| Method                      | Behaviour                                                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `async getSignedJwtToken()` | `jose` `SignJWT({ id: this._id.toString(), name: this.name })` with `{ alg: "HS256" }`, `iat`, and `exp = JWT_EXPIRE \|\| "30d"` (throws if `JWT_SECRET` unset) |
+| `matchPassword(entered)`    | `bcrypt.compare` against the stored hash                                                                                                                        |
+| `getResetPasswordToken()`   | Generates 20 random bytes as hex; stores the **SHA-256 hash**; sets `resetPasswordExpire` to +10 minutes; returns the **unhashed** token for emailing           |
 
 ### 2.5 `select: false` semantics
 
 `password`, `resetPasswordToken`, and `resetPasswordExpire` are excluded from queries by default. Code that needs them must opt in:
 
 ```js
-await User.findOne({ email }).select("+password");   // login
+await User.findOne({ email }).select("+password"); // login
 await User.findById(req.user.id).select("+password"); // update password
 ```
 
-Note that `protect` uses `.lean()` on a default projection, so `req.user` never contains the password — confirmed in `middleware/auth.js`.
+`protect` uses `.lean()` on a default projection, `advancedResults` blocks `+` tokens and sensitive field inclusions, and `usersController.createUser` explicitly strips `password`, `resetPasswordToken`, and `resetPasswordExpire` from its response.
 
-### 2.6 The email regex is too strict
+### 2.6 Email regex — **fixed**
 
 ```js
-/^\w+@[a-zA-Z_]+?\.[a-zA-Z]{2,3}$/
+/^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+\-.]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
 ```
 
-This rejects addresses that are perfectly valid:
-
-| Address | Accepted? |
-| --- | --- |
-| `user@example.com` | Yes |
-| `user@example.co.uk` | **No** — two dots after `@` |
-| `user@sub.example.com` | **No** — subdomain |
-| `first.last@example.com` | **No** — dot in local part |
-| `user+tag@example.com` | **No** — plus addressing |
-| `user@example.io` | Yes |
-| `user@example.info` | **No** — 4-char TLD |
-
-The Joi validator on `POST /auth/register` is more permissive, so a user can pass API validation and then fail at the model layer with a `ValidationError`. `first.last@company.com` is a common real address and will not register.
+Aligned with Zod 4 `z.email()` — accepts `first.last@company.com`, `name+tag@sub.domain.io`, `.dev`, `.info`, and hyphens while rejecting invalid emails, consecutive dots, and leading/trailing dots or hyphens.
 
 ---
 
@@ -242,27 +220,27 @@ The Joi validator on `POST /auth/register` is more permissive, so a user can pas
 
 ### 3.1 Fields
 
-| Field | Type | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `_id` | ObjectId | auto | — | Primary key |
-| `name` | String | **Yes** | — | `trim: true`, `maxlength: 100` |
-| `slug` | String | No | derived | Set by `pre("save")` — **no index, not unique** |
-| `description` | String | **Yes** | — | `maxlength: 500` |
-| `website` | String | No | — | URL regex |
-| `phone` | String | No | — | `maxlength: 20` |
-| `email` | String | No | — | **No validation** — `match` is commented out |
-| `address` | String | **Yes** | — | **Transient** — deleted after geocoding, never persisted |
-| `location` | Object | No | — | GeoJSON Point, see §3.3 |
-| `careers` | [String] | **Yes** | — | `enum`: `Web Development`, `Mobile Development`, `UI/UX`, `Data Science`, `Business`, `Other` |
-| `averageRating` | Number | No | — | `min: 1`, `max: 10` — **derived**, see §3.5 |
-| `averageCost` | Number | No | — | **Derived**, see §3.5 |
-| `photo` | String | No | `"no-photo jpg"` | Filename only |
-| `housing` | Boolean | No | `false` | — |
-| `jobAssistance` | Boolean | No | `false` | — |
-| `jobGuarantee` | Boolean | No | `false` | — |
-| `acceptGi` | Boolean | No | `false` | — |
-| `user` | ObjectId | **Yes** | — | `ref: "User"`, `index: true` |
-| `createdAt` / `updatedAt` | Date | auto | — | `timestamps: true` |
+| Field                     | Type     | Required | Default          | Constraints                                                                                         |
+| ------------------------- | -------- | -------- | ---------------- | --------------------------------------------------------------------------------------------------- |
+| `_id`                     | ObjectId | auto     | —                | Primary key                                                                                         |
+| `name`                    | String   | **Yes**  | —                | `trim: true`, `maxlength: 100`                                                                      |
+| `slug`                    | String   | No       | derived          | Indexed (`index: true`), non-unique; set on `isNew \|\| isModified("name")` and in `updateBootcamp` |
+| `description`             | String   | **Yes**  | —                | `maxlength: 500`                                                                                    |
+| `website`                 | String   | No       | —                | URL regex                                                                                           |
+| `phone`                   | String   | No       | —                | `maxlength: 20`                                                                                     |
+| `email`                   | String   | No       | —                | **No validation** — `match` is commented out                                                        |
+| `address`                 | String   | **Yes**  | —                | **Transient** — deleted after geocoding, never persisted                                            |
+| `location`                | Object   | No       | —                | GeoJSON Point, see §3.3                                                                             |
+| `careers`                 | [String] | **Yes**  | —                | `enum`: `Web Development`, `Mobile Development`, `UI/UX`, `Data Science`, `Business`, `Other`       |
+| `averageRating`           | Number   | No       | —                | `min: 1`, `max: 10` — **derived**, see §3.5                                                         |
+| `averageCost`             | Number   | No       | —                | **Derived**, see §3.5                                                                               |
+| `photo`                   | String   | No       | `"no-photo.jpg"` | Filename only (**fixed**)                                                                           |
+| `housing`                 | Boolean  | No       | `false`          | —                                                                                                   |
+| `jobAssistance`           | Boolean  | No       | `false`          | —                                                                                                   |
+| `jobGuarantee`            | Boolean  | No       | `false`          | —                                                                                                   |
+| `acceptGi`                | Boolean  | No       | `false`          | —                                                                                                   |
+| `user`                    | ObjectId | **Yes**  | —                | `ref: "User"`, `index: true`                                                                        |
+| `createdAt` / `updatedAt` | Date     | auto     | —                | `timestamps: true`                                                                                  |
 
 Schema options: `toJSON: { virtuals: true }`, `toObject: { virtuals: true }`, `timestamps: true`.
 
@@ -287,7 +265,7 @@ address exists: 0 of 4
 ```js
 if (!loc || !loc.length) {
   console.log(`Geocode returned no result for: ${this.address}`.yellow);
-  return;                    // ← address is NOT cleared here
+  return; // ← address is NOT cleared here
 }
 ```
 
@@ -301,16 +279,16 @@ VALIDATION FAILED: Bootcamp validation failed: address: Please Add Address
 
 ### 3.3 `location` — GeoJSON Point
 
-| Sub-field | Type | Notes |
-| --- | --- | --- |
-| `location.type` | String | `enum: ["Point"]` |
-| `location.coordinates` | [Number] | `[longitude, latitude]` — **longitude first**. `index: "2dsphere"` |
-| `location.formattedAddress` | String | From geocoder |
-| `location.street` | String | From `loc[0].streetName` |
-| `location.city` | String | |
-| `location.state` | String | From `loc[0].stateCode` |
-| `location.zipcode` | String | |
-| `location.country` | String | From `loc[0].countryCode` |
+| Sub-field                   | Type     | Notes                                                              |
+| --------------------------- | -------- | ------------------------------------------------------------------ |
+| `location.type`             | String   | `enum: ["Point"]`                                                  |
+| `location.coordinates`      | [Number] | `[longitude, latitude]` — **longitude first**. `index: "2dsphere"` |
+| `location.formattedAddress` | String   | From geocoder                                                      |
+| `location.street`           | String   | From `loc[0].streetName`                                           |
+| `location.city`             | String   |                                                                    |
+| `location.state`            | String   | From `loc[0].stateCode`                                            |
+| `location.zipcode`          | String   |                                                                    |
+| `location.country`          | String   | From `loc[0].countryCode`                                          |
 
 Live example **[VERIFIED]**:
 
@@ -330,12 +308,12 @@ Live example **[VERIFIED]**:
 
 ### 3.4 Hooks and virtuals
 
-| Type | Name | Behaviour |
-| --- | --- | --- |
-| `pre("save")` | slugify | `slugify(this.name, { lower: true })` — runs on **every** save, including updates |
-| `pre("save")` | geocode | Serialised + retried geocode of `address` into `location`; clears `address` on success only |
-| `pre("deleteOne")` | cascade | `{ document: true, query: false }` — deletes all courses for this bootcamp |
-| `virtual` | `courses` | Reverse populate: `ref: "Course"`, `localField: "_id"`, `foreignField: "bootcamp"`, `justOne: false` |
+| Type               | Name      | Behaviour                                                                                                                                                      |
+| ------------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pre("save")`      | slugify   | `slugify(this.name, { lower: true })` guarded by `isNew \|\| isModified("name")`; `updateBootcamp` also regenerates `slug` when `name` is provided             |
+| `pre("save")`      | geocode   | Serialised + retried geocode of `address` into `location`; clears `address` on success only; `updateBootcamp` re-geocodes fail-open when `address` is provided |
+| `pre("deleteOne")` | cascade   | `{ document: true, query: false }` — deletes **both** `Course` and `Review` documents concurrently via `Promise.all`                                           |
+| `virtual`          | `courses` | Reverse populate: `ref: "Course"`, `localField: "_id"`, `foreignField: "bootcamp"`, `justOne: false`                                                           |
 
 The cascade is a **document** middleware, so it fires only for `bootcamp.deleteOne()` — not `Bootcamp.deleteOne({...})`, `findByIdAndDelete`, or `deleteMany`. The controller uses the document form (`controllers/bootcampsController.js:156`), so the cascade works today. **[VERIFIED]** — deleting a bootcamp removes its courses.
 
@@ -343,10 +321,10 @@ The cascade is a **document** middleware, so it fires only for `bootcamp.deleteO
 
 ### 3.5 Derived fields
 
-| Field | Source | Recalculated on |
-| --- | --- | --- |
-| `averageRating` | `$avg` of `Review.rating` for this bootcamp | `Review` `post("save")` **and** `post("deleteOne")` |
-| `averageCost` | `$avg` of `Course.tuition`, rounded up to nearest 10 | `Course` `post("save")` **and** `post("deleteOne")` |
+| Field           | Source                                               | Recalculated on                                     |
+| --------------- | ---------------------------------------------------- | --------------------------------------------------- |
+| `averageRating` | `$avg` of `Review.rating` for this bootcamp          | `Review` `post("save")` **and** `post("deleteOne")` |
+| `averageCost`   | `$avg` of `Course.tuition`, rounded up to nearest 10 | `Course` `post("save")` **and** `post("deleteOne")` |
 
 Both use `$unset` when the last child is removed, so the field disappears rather than going stale.
 
@@ -361,7 +339,7 @@ after deleting 20000 course      -> averageCost: 10000    ✓ recalculated
 after deleting last course       -> averageCost: undefined ✓ cleared
 ```
 
-> **Correction to earlier docs.** `docs/API_REFERENCE.md` previously stated that deleting a review did *not* recalculate `averageRating`. That was wrong — there is a `post("deleteOne")` hook, and it works. The claim has been corrected in `API_REFERENCE.md` and `PROJECT_FLOW.md`.
+> **Correction to earlier docs.** `docs/API_REFERENCE.md` previously stated that deleting a review did _not_ recalculate `averageRating`. That was wrong — there is a `post("deleteOne")` hook, and it works. The claim has been corrected in `API_REFERENCE.md` and `PROJECT_FLOW.md`.
 
 Both statics swallow errors in a `catch` that only `console.log`s. If the recalculation fails, the bootcamp keeps a stale value and no request fails — a silent inconsistency.
 
@@ -375,15 +353,11 @@ careers: {
 },
 ```
 
-`enum` on an array-typed path validates the array itself against the enum, not its elements. Mongoose treats `enum` on `[String]` as applying to members in practice, so validation does work — but the Joi validator (`utils/validators/bootcampValidator.js`) is the layer actually enforcing it. Relying on the schema for this is fragile.
+`enum` on an array-typed path validates the array itself against the enum, not its elements. Mongoose treats `enum` on `[String]` as applying to members in practice, so validation does work — and the Zod 4 validator (`utils/validators/bootcampValidator.js`) also enforces element values. Relying on the schema alone is fragile.
 
-### 3.7 The `photo` default is malformed
+### 3.7 The `photo` default — **fixed**
 
-```js
-photo: { type: String, default: "no-photo jpg" }
-```
-
-Missing the dot. Live documents confirm **[VERIFIED]**: `photo: "no-photo jpg"`. A client building `uploads/<photo>` produces `uploads/no-photo jpg` — a broken URL, not a placeholder. Should be `"no-photo.jpg"`.
+`BootcampModel.js` now sets `photo: { type: String, default: "no-photo.jpg" }` (fixing the earlier missing dot `"no-photo jpg"`).
 
 ---
 
@@ -393,18 +367,18 @@ Missing the dot. Live documents confirm **[VERIFIED]**: `photo: "no-photo jpg"`.
 
 ### 4.1 Fields
 
-| Field | Type | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `_id` | ObjectId | auto | — | Primary key |
-| `title` | String | **Yes** | — | `trim: true` |
-| `description` | String | **Yes** | — | — |
-| `weeks` | String | **Yes** | — | **String, not Number** |
-| `tuition` | Number | **Yes** | — | — |
-| `minimumSkill` | String | **Yes** | — | `enum: ["beginner", "intermediate", "advanced"]` |
-| `scholarshipsAvailable` | Boolean | No | `false` | **Plural** — see §4.3 |
-| `bootcamp` | ObjectId | **Yes** | — | `ref: "Bootcamp"`, `index: true` |
-| `user` | ObjectId | **Yes** | — | `ref: "User"`, `index: true` |
-| `createdAt` / `updatedAt` | Date | auto | — | `timestamps: true` |
+| Field                     | Type     | Required | Default | Constraints                                      |
+| ------------------------- | -------- | -------- | ------- | ------------------------------------------------ |
+| `_id`                     | ObjectId | auto     | —       | Primary key                                      |
+| `title`                   | String   | **Yes**  | —       | `trim: true`                                     |
+| `description`             | String   | **Yes**  | —       | —                                                |
+| `weeks`                   | String   | **Yes**  | —       | **String, not Number**                           |
+| `tuition`                 | Number   | **Yes**  | —       | —                                                |
+| `minimumSkill`            | String   | **Yes**  | —       | `enum: ["beginner", "intermediate", "advanced"]` |
+| `scholarshipsAvailable`   | Boolean  | No       | `false` | **Plural** — see §4.3                            |
+| `bootcamp`                | ObjectId | **Yes**  | —       | `ref: "Bootcamp"`, `index: true`                 |
+| `user`                    | ObjectId | **Yes**  | —       | `ref: "User"`, `index: true`                     |
+| `createdAt` / `updatedAt` | Date     | auto     | —       | `timestamps: true`                               |
 
 ### 4.2 `weeks` is a String
 
@@ -412,23 +386,17 @@ Confirmed live **[VERIFIED]**: `course weeks type: string`. A course of 12 weeks
 
 Consequences: sorting is lexicographic (`"8" > "12"`), and range queries like `?weeks[gte]=8` compare strings. The field cannot be aggregated numerically without `$toInt`.
 
-### 4.3 `scholarshipsAvailable` — schema/validator mismatch
+### 4.3 `scholarshipsAvailable` — **aligned**
 
-| Layer | Field name |
-| --- | --- |
-| `models/CourseModel.js:27` | `scholarshipsAvailable` (plural) |
-| `utils/validators/courseValidator.js` | `scholarshipAvailable` (singular) |
-| `docs/API_REFERENCE.md` examples | `scholarshipAvailable` (singular) |
-
-Mongoose silently drops unknown fields, so a value sent as `scholarshipAvailable` passes Joi validation and is then **discarded** — the field keeps its `false` default. No error is raised. Live data has `scholarshipsAvailable: true` **[VERIFIED]**, so the correct name is the plural one.
+`models/CourseModel.js`, `utils/validators/courseValidator.js` (Zod 4), `docs/API_REFERENCE.md`, and `docs/swagger.json` now all use **`scholarshipsAvailable`** (plural). The earlier singular/plural mismatch is resolved.
 
 ### 4.4 Statics and hooks
 
-| Type | Name | Behaviour |
-| --- | --- | --- |
-| `static` | `getAverageCost(bootcampId)` | `$match` on bootcamp → `$group` `$avg: "$tuition"` → writes `Math.ceil(avg / 10) * 10` to the bootcamp; `$unset` when no courses remain |
-| `post("save")` | — | Calls `getAverageCost(this.bootcamp)` |
-| `post("deleteOne")` | — | Calls `getAverageCost(this.bootcamp)` — `{ document: true, query: false }` |
+| Type                | Name                         | Behaviour                                                                                                                               |
+| ------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `static`            | `getAverageCost(bootcampId)` | `$match` on bootcamp → `$group` `$avg: "$tuition"` → writes `Math.ceil(avg / 10) * 10` to the bootcamp; `$unset` when no courses remain |
+| `post("save")`      | —                            | Calls `getAverageCost(this.bootcamp)`                                                                                                   |
+| `post("deleteOne")` | —                            | Calls `getAverageCost(this.bootcamp)` — `{ document: true, query: false }`                                                              |
 
 Note the rounding: `Math.ceil(avg / 10) * 10` rounds **up** to the nearest 10, so 10,001 becomes 10,010. `getAverageRating` uses a different rule (3 decimal places, no rounding to a step) — the two derived fields are inconsistent in precision.
 
@@ -444,15 +412,15 @@ Nothing prevents two courses with the same title in the same bootcamp, or duplic
 
 ### 5.1 Fields
 
-| Field | Type | Required | Default | Constraints |
-| --- | --- | --- | --- | --- |
-| `_id` | ObjectId | auto | — | Primary key |
-| `title` | String | **Yes** | — | `trim: true`, `maxlength: 100` |
-| `text` | String | **Yes** | — | — |
-| `rating` | Number | **Yes** | — | `min: 1`, `max: 10` |
-| `bootcamp` | ObjectId | **Yes** | — | `ref: "Bootcamp"`, `index: true` |
-| `user` | ObjectId | **Yes** | — | `ref: "User"`, `index: true` |
-| `createdAt` / `updatedAt` | Date | auto | — | `timestamps: true` |
+| Field                     | Type     | Required | Default | Constraints                      |
+| ------------------------- | -------- | -------- | ------- | -------------------------------- |
+| `_id`                     | ObjectId | auto     | —       | Primary key                      |
+| `title`                   | String   | **Yes**  | —       | `trim: true`, `maxlength: 100`   |
+| `text`                    | String   | **Yes**  | —       | —                                |
+| `rating`                  | Number   | **Yes**  | —       | `min: 1`, `max: 10`              |
+| `bootcamp`                | ObjectId | **Yes**  | —       | `ref: "Bootcamp"`, `index: true` |
+| `user`                    | ObjectId | **Yes**  | —       | `ref: "User"`, `index: true`     |
+| `createdAt` / `updatedAt` | Date     | auto     | —       | `timestamps: true`               |
 
 ### 5.2 Compound unique index
 
@@ -468,11 +436,11 @@ This is the **only** constraint in the schema that enforces a business rule at t
 
 ### 5.3 Statics and hooks
 
-| Type | Name | Behaviour |
-| --- | --- | --- |
-| `static` | `getAverageRating(bootcampId)` | `$avg` of `rating` → rounded to 3 decimals → written to the bootcamp; `$unset` when none remain |
-| `post("save")` | — | Calls `getAverageRating(this.bootcamp)` |
-| `post("deleteOne")` | — | Calls `getAverageRating(this.bootcamp)` |
+| Type                | Name                           | Behaviour                                                                                       |
+| ------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `static`            | `getAverageRating(bootcampId)` | `$avg` of `rating` → rounded to 3 decimals → written to the bootcamp; `$unset` when none remain |
+| `post("save")`      | —                              | Calls `getAverageRating(this.bootcamp)`                                                         |
+| `post("deleteOne")` | —                              | Calls `getAverageRating(this.bootcamp)`                                                         |
 
 ### 5.4 Reviews are public feedback, not assessment
 
@@ -496,9 +464,9 @@ sessionOptions.store = MongoStore.create({
 
 Live indexes **[VERIFIED]**:
 
-| Index | Keys | Options |
-| --- | --- | --- |
-| `_id_` | `{ _id: 1 }` | — |
+| Index       | Keys             | Options                       |
+| ----------- | ---------------- | ----------------------------- |
+| `_id_`      | `{ _id: 1 }`     | —                             |
 | `expires_1` | `{ expires: 1 }` | `expireAfterSeconds: 0` (TTL) |
 
 The TTL index lets MongoDB expire sessions automatically. The store is used in all environments except `test` — `index.js` only attaches it when `NODE_ENV !== "test"` and `MONGO_URI` is set, falling back to the in-memory store otherwise.
@@ -511,15 +479,15 @@ Session options: `resave: false`, `saveUninitialized: false`, `proxy: true`, coo
 
 ### 7.1 Hooks that mutate other documents
 
-| Hook | Writes to | Triggered by |
-| --- | --- | --- |
-| `Bootcamp.pre("save")` | Own `slug`, `location`, `address` | Every bootcamp save |
-| `Bootcamp.pre("deleteOne")` | Deletes `Course` documents | `bootcamp.deleteOne()` (document form only) |
-| `Course.post("save")` | `Bootcamp.averageCost` | Course create/update |
-| `Course.post("deleteOne")` | `Bootcamp.averageCost` | `course.deleteOne()` (document form only) |
-| `Review.post("save")` | `Bootcamp.averageRating` | Review create/update |
-| `Review.post("deleteOne")` | `Bootcamp.averageRating` | `review.deleteOne()` (document form only) |
-| `User.pre("save")` | Own `password` | User save when password modified |
+| Hook                        | Writes to                                                   | Triggered by                                |
+| --------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
+| `Bootcamp.pre("save")`      | Own `slug`, `location`, `address`                           | Every bootcamp save                         |
+| `Bootcamp.pre("deleteOne")` | Deletes `Course` **and** `Review` documents (`Promise.all`) | `bootcamp.deleteOne()` (document form only) |
+| `Course.post("save")`       | `Bootcamp.averageCost`                                      | Course create/update                        |
+| `Course.post("deleteOne")`  | `Bootcamp.averageCost`                                      | `course.deleteOne()` (document form only)   |
+| `Review.post("save")`       | `Bootcamp.averageRating`                                    | Review create/update                        |
+| `Review.post("deleteOne")`  | `Bootcamp.averageRating`                                    | `review.deleteOne()` (document form only)   |
+| `User.pre("save")`          | Own `password`                                              | User save when password modified            |
 
 **None of these run in a transaction.** If a `post("save")` hook fails mid-way, the source document is already committed and the derived field is left stale. The statics swallow errors with `console.log`, so a failure is invisible to the caller.
 
@@ -544,7 +512,7 @@ The controllers use the document form, so the current behaviour is correct. But 
 
 ### 7.3 Connection settings
 
-`db/db.js`:
+`db/db.js` (cached on `global.__mongooseConn` for serverless reuse):
 
 ```js
 mongoose.set("strictQuery", false);
@@ -564,23 +532,23 @@ The proposed `Enrollment` model uses `version` deliberately for concurrency (§8
 
 `Bootcamp` sets `toJSON: { virtuals: true }` and `toObject: { virtuals: true }`, so serialised bootcamps include both `_id` and a duplicate `id` string. `Course`, `Review`, and `User` do not enable virtuals, so they return `_id` only. **Inconsistent response shapes across collections.**
 
-### 7.6 Schema-level validation vs Joi
+### 7.6 Schema-level validation vs Zod 4
 
 Two independent validation layers:
 
-| Layer | Enforces | Runs |
-| --- | --- | --- |
-| Joi (`utils/validators/`) | Request shape, enums, lengths, custom rules | Before the controller |
-| Mongoose schema | Types, `required`, `enum`, `min`/`max`, `maxlength`, regex | On `.save()` / `.validate()` |
+| Layer                       | Enforces                                                                          | Runs                         |
+| --------------------------- | --------------------------------------------------------------------------------- | ---------------------------- |
+| Zod 4 (`utils/validators/`) | Request shape, enums, lengths, `http:`/`https:` URLs, `radiusParamsSchema` bounds | Before the controller        |
+| Mongoose schema             | Types, `required`, `enum`, `min`/`max`, `maxlength`, regex                        | On `.save()` / `.validate()` |
 
-They disagree in places:
+Remaining differences:
 
-| Field | Joi | Mongoose | Effect |
-| --- | --- | --- | --- |
-| `User.password` | 6+ chars with upper, lower, digit, special | `minlength: 6` only | `POST /users` (admin) accepts `123456`; `/auth/register` does not |
-| `User.email` | Permissive email | Strict regex | Addresses valid per Joi fail at the model layer |
-| `Course.scholarshipsAvailable` | `scholarshipAvailable` | `scholarshipsAvailable` | **Value silently dropped** |
-| `Bootcamp.email` | Valid email | **None** (commented out) | Model accepts anything |
+| Field            | Zod 4                                      | Mongoose                 | Effect                                                            |
+| ---------------- | ------------------------------------------ | ------------------------ | ----------------------------------------------------------------- |
+| `User.password`  | 6+ chars with upper, lower, digit, special | `minlength: 6` only      | `POST /users` (admin) accepts `123456`; `/auth/register` does not |
+| `Bootcamp.email` | `z.email()`                                | **None** (commented out) | Model accepts anything                                            |
+
+(`User.email` regex and `Course.scholarshipsAvailable` are now aligned across both layers.)
 
 ---
 
@@ -592,23 +560,23 @@ Not implemented. Field lists and design rationale: [PRD_BOOTCAMP_LIFECYCLE.md §
 
 15 new collections, bringing the total to 20:
 
-| Collection | Stage | Parent | Key unique index |
-| --- | --- | --- | --- |
-| `cohorts` | — | `Bootcamp` | `(bootcamp, slug)` |
-| `enrollments` | **spine** | `Cohort` + `User` | `(user, cohort)` |
-| `applications` | 1 | `Cohort` + `User` | `(user, cohort)` |
-| `assessments` | 2 | `Application` | — |
-| `onboardings` | 3 | `Enrollment` | `(enrollment)` |
-| `sessions` *(lifecycle)* | 4 | `Cohort` | — |
-| `attendances` | 4 | `Session` + `User` | `(session, user)` |
-| `assignments` | 5 | `Cohort` | — |
-| `submissions` | 5 | `Assignment` + `User` | `(assignment, user, attempt)` |
-| `projects` | 6 | `Cohort` | — |
-| `projectsubmissions` | 6 | `Project` + `User` | `(project, user)` |
-| `codereviews` | 7 | polymorphic | — |
-| `finalevaluations` | 8 | `Enrollment` | `(enrollment)` |
-| `careersupports` | 9 | `Enrollment` | `(enrollment)` |
-| `auditlogs` | — | — | — |
+| Collection               | Stage     | Parent                | Key unique index              |
+| ------------------------ | --------- | --------------------- | ----------------------------- |
+| `cohorts`                | —         | `Bootcamp`            | `(bootcamp, slug)`            |
+| `enrollments`            | **spine** | `Cohort` + `User`     | `(user, cohort)`              |
+| `applications`           | 1         | `Cohort` + `User`     | `(user, cohort)`              |
+| `assessments`            | 2         | `Application`         | —                             |
+| `onboardings`            | 3         | `Enrollment`          | `(enrollment)`                |
+| `sessions` _(lifecycle)_ | 4         | `Cohort`              | —                             |
+| `attendances`            | 4         | `Session` + `User`    | `(session, user)`             |
+| `assignments`            | 5         | `Cohort`              | —                             |
+| `submissions`            | 5         | `Assignment` + `User` | `(assignment, user, attempt)` |
+| `projects`               | 6         | `Cohort`              | —                             |
+| `projectsubmissions`     | 6         | `Project` + `User`    | `(project, user)`             |
+| `codereviews`            | 7         | polymorphic           | —                             |
+| `finalevaluations`       | 8         | `Enrollment`          | `(enrollment)`                |
+| `careersupports`         | 9         | `Enrollment`          | `(enrollment)`                |
+| `auditlogs`              | —         | —                     | —                             |
 
 > **Name collision.** The existing `sessions` collection belongs to `connect-mongo` (Express session store). The lifecycle's Stage 4 "sessions" (lessons/workshops) must use a different collection name — `classsessions` or `trainingsessions` — or `connect-mongo` will overwrite or collide with it. This is not yet resolved in the PRD.
 
@@ -642,22 +610,22 @@ erDiagram
     }
 ```
 
-| Field | Notes |
-| --- | --- |
-| `currentStage` | One of: `application`, `assessment`, `onboarding`, `training`, `assignments`, `projects`, `code_reviews`, `final_evaluation`, `career_support`, `graduated` |
-| `status` | Off-ramp states are statuses, not stages — `rejected` and `dropped` are terminal |
-| `stageHistory[]` | Append-only. Never rewritten, including on rollback |
-| `progressPercent` | **Cache**, not source of truth. Gates always re-evaluate from raw records |
-| `version` | Mongoose optimistic concurrency for read-modify-write paths |
+| Field             | Notes                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `currentStage`    | One of: `application`, `assessment`, `onboarding`, `training`, `assignments`, `projects`, `code_reviews`, `final_evaluation`, `career_support`, `graduated` |
+| `status`          | Off-ramp states are statuses, not stages — `rejected` and `dropped` are terminal                                                                            |
+| `stageHistory[]`  | Append-only. Never rewritten, including on rollback                                                                                                         |
+| `progressPercent` | **Cache**, not source of truth. Gates always re-evaluate from raw records                                                                                   |
+| `version`         | Mongoose optimistic concurrency for read-modify-write paths                                                                                                 |
 
 ### 8.3 Immutability
 
 Two collections must not allow in-place edits after a state change:
 
-| Collection | Immutable after | Correction mechanism |
-| --- | --- | --- |
-| `submissions` | `status === "graded"` | New revision record with `supersedes` ref |
-| `finalevaluations` | `status === "published"` | New revision record |
+| Collection         | Immutable after          | Correction mechanism                      |
+| ------------------ | ------------------------ | ----------------------------------------- |
+| `submissions`      | `status === "graded"`    | New revision record with `supersedes` ref |
+| `finalevaluations` | `status === "published"` | New revision record                       |
 
 Without this, "who changed this grade" is unanswerable and the audit trail cannot be trusted. This is enforced in the service layer, not the schema — MongoDB has no column-level immutability.
 
@@ -670,10 +638,10 @@ targetId:   { type: ObjectId }   // no ref — polymorphic
 
 Two alternatives were considered:
 
-| Option | Trade-off |
-| --- | --- |
+| Option                   | Trade-off                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------ |
 | **Polymorphic (chosen)** | One collection, one mentor queue, one review API. **No referential integrity** |
-| Two collections | Referential integrity, but duplicated queue logic and a split mentor view |
+| Two collections          | Referential integrity, but duplicated queue logic and a split mentor view      |
 
 The mentor queue is the primary read pattern and must be a single query, so polymorphism wins. The integrity cost is mitigated by controller-level existence checks and a reconciliation job for orphans — the same class of problem §1.3 describes for the existing references, but now deliberate rather than accidental.
 
@@ -695,10 +663,17 @@ Gates resolve thresholds through `services/lifecycle/policies.js`, which applies
 
 ```js
 {
-  actor, actorRole, action,
-  entityType, entityId,
-  before, after,           // PII-redacted snapshots
-  reason, ip, userAgent, createdAt
+  (actor,
+    actorRole,
+    action,
+    entityType,
+    entityId,
+    before,
+    after, // PII-redacted snapshots
+    reason,
+    ip,
+    userAgent,
+    createdAt);
 }
 ```
 
@@ -706,13 +681,13 @@ Gates resolve thresholds through `services/lifecycle/policies.js`, which applies
 
 ### 8.7 Changes to existing schemas
 
-| Model | Change | Risk |
-| --- | --- | --- |
-| `User` | `role` enum += `student`, `instructor`, `mentor`, `career_coach`; default `user` → `student` for new signups | Medium — default change affects new accounts |
-| `User` | Add optional profile fields (`headline`, `bio`, `githubUrl`, `linkedinUrl`, `portfolioUrl`, `timezone`) | Low — additive |
-| `User` | **Fix `timestamp` → `timestamps`** | See §10.1 — backfill decision needed |
-| `Bootcamp` | Relax one-bootcamp-per-publisher (controller, not schema) | Medium — behaviour change |
-| `models/index.js` | Register all 15 new models | None |
+| Model             | Change                                                                                                       | Risk                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| `User`            | `role` enum += `student`, `instructor`, `mentor`, `career_coach`; default `user` → `student` for new signups | Medium — default change affects new accounts |
+| `User`            | Add optional profile fields (`headline`, `bio`, `githubUrl`, `linkedinUrl`, `portfolioUrl`, `timezone`)      | Low — additive                               |
+| `User`            | **Fix `timestamp` → `timestamps`**                                                                           | **Done** — backfill legacy users if needed   |
+| `Bootcamp`        | Relax one-bootcamp-per-publisher (controller, not schema)                                                    | Medium — behaviour change                    |
+| `models/index.js` | Register all 15 new models                                                                                   | None                                         |
 
 **No existing field is renamed, retyped, or removed.** Existing seed data continues to import.
 
@@ -739,11 +714,11 @@ AuditLog:         { entityType: 1, entityId: 1, createdAt: -1 }
 
 ### 9.2 Indexes on existing collections to add
 
-| Collection | Index | Reason |
-| --- | --- | --- |
-| `bootcamps` | `{ slug: 1 }` | Slug is URL-facing and currently unindexed — §10.2 |
-| `bootcamps` | `{ careers: 1 }` | Career filtering is a documented query path |
-| `reviews` | — | Consider **dropping** `bootcamp_1`; redundant with `bootcamp_1_user_1` — §5.2 |
+| Collection  | Index            | Reason                                                                        |
+| ----------- | ---------------- | ----------------------------------------------------------------------------- |
+| `bootcamps` | `{ slug: 1 }`    | **Done** (`index: true`, non-unique)                                          |
+| `bootcamps` | `{ careers: 1 }` | Career filtering is a documented query path                                   |
+| `reviews`   | —                | Consider **dropping** `bootcamp_1`; redundant with `bootcamp_1_user_1` — §5.2 |
 
 ### 9.3 Rules
 
@@ -755,28 +730,22 @@ AuditLog:         { entityType: 1, entityId: 1, createdAt: -1 }
 
 ## 10. Schema issues found
 
-Ordered by impact.
+Resolved in current codebase:
 
-### 10.1 `User` has no timestamps — **high**
+- **`User` timestamps (`timestamp` → `timestamps: true`)** — **Fixed** (new/updated users carry `createdAt`/`updatedAt`).
+- **`bootcamps.slug` index** — **Fixed** (`index: true` added; still non-unique).
+- **`Bootcamp.photo` default (`"no-photo jpg"` → `"no-photo.jpg"`)** — **Fixed**.
+- **`Review` cascade delete on bootcamp delete** — **Fixed** (`Promise.all([Course.deleteMany, Review.deleteMany])`).
+- **`User` email regex** — **Fixed** (RFC-friendly pattern matching Zod `z.email()`).
+- **`Course.scholarshipsAvailable` validator mismatch** — **Fixed** (plural everywhere).
 
-`{ timestamp: true }` is a typo for `timestamps`. Confirmed absent in all 16 live documents **[VERIFIED]**.
+Remaining open items:
 
-Impact: no account creation date, no last-modified date. Blocks audit, GDPR erasure requests, cohort analytics, and any "users created in the last 30 days" query.
+### 10.1 `bootcamps.slug` is non-unique — **low**
 
-Fix requires a backfill decision: set `createdAt` to a fixed epoch for existing users, or to `ObjectId.getTimestamp()` — the `_id` encodes creation time, so the true value is recoverable.
+`slug` is now indexed (`{ slug: 1 }`), but remains non-unique. Two bootcamps with the same name share a slug; document it as non-identifying or make it unique.
 
-### 10.2 `bootcamps.slug` is unindexed and non-unique — **medium**
-
-**`slug` has no index and no uniqueness constraint.** Confirmed **[VERIFIED]**:
-
-```
-slug index? _id_, location.coordinates_2dsphere, user_1   ← no slug index
-DUPLICATE SLUGS ALLOWED. count: 2 | slugs: ["same-name","same-name"]
-```
-
-Two bootcamps named "Same Name" produce identical slugs. The field is URL-facing and looks like an identifier, so a client using it as one gets undefined behaviour. Either add `{ slug: 1 }, { unique: true }` or document it as non-identifying.
-
-### 10.3 `address` makes bootcamps uneditable after a failed geocode — **medium**
+### 10.2 `address` makes bootcamps uneditable after a failed geocode — **medium**
 
 `address` is `required` but unset by the geocode hook on success. On failure the hook returns early and the address persists. A later `PUT` re-runs the full schema and fails:
 
@@ -786,25 +755,25 @@ Bootcamp validation failed: address: Please Add Address
 
 **[VERIFIED]** — reproduced by clearing `address` and calling `.validate()`.
 
-Fix: unset `address` on the failure path too, or drop `required` from the schema and enforce it in Joi only.
+Fix: unset `address` on the failure path too, or drop `required` from the schema and enforce it in Zod 4 only.
 
-### 10.4 `location.state` is never populated — **low**
+### 10.3 `location.state` is never populated — **low**
 
-`locationiq` does not return `stateCode` for the addresses in use. All 4 live documents lack `location.state` **[VERIFIED]**. `docs/API_REFERENCE.md` documents `?location.state=MA` as supported — it returns nothing. Either map a different geocoder field, or remove the filter from the docs.
+`locationiq` does not return `stateCode` for the addresses in use. All 4 live documents lack `location.state` **[VERIFIED]**.
 
-### 10.5 `Course.weeks` is a String — **low**
+### 10.4 `Course.weeks` is a String — **low**
 
 Stored as `"12"`, not `12` **[VERIFIED]**. Lexicographic sorting and string range comparison. Should be `Number`.
 
-### 10.6 Two redundant indexes on `reviews` — **low**
+### 10.5 Two redundant indexes on `reviews` — **low**
 
 `bootcamp_1` is fully covered by `bootcamp_1_user_1` for bootcamp-leading queries. Costs write throughput and memory for no query benefit.
 
-### 10.7 Six duplicated comments in `BootcampModel.js` — **low**
+### 10.6 Duplicated comments in `BootcampModel.js` — **low**
 
-Lines 95–99 are the same optimisation comment repeated six times above one `index: true`.
+Repeated optimisation comments above `user` `index: true`.
 
-### 10.8 Derived-field statics swallow errors — **low**
+### 10.7 Derived-field statics swallow errors — **low**
 
 `getAverageCost` and `getAverageRating` catch errors with `console.log` only. A failed recalculation leaves a stale value on the bootcamp with no signal to the caller.
 
@@ -814,31 +783,31 @@ Lines 95–99 are the same optimisation comment repeated six times above one `in
 
 Every **[VERIFIED]** claim was executed against MongoDB, not read from code.
 
-| Check | Result |
-| --- | --- |
-| Live collections | `sessions`, `reviews`, `users`, `bootcamps`, `courses` |
-| Live indexes | 9 non-`_id` indexes; matches §1.4 exactly |
-| `users` timestamps | **absent** — 16/16 documents |
-| `bootcamps.address` | **absent** — 0/4 documents |
-| `bootcamps.location.state` | **absent** — 0/4 documents |
-| `bootcamps.slug` index | **does not exist** |
-| Duplicate slugs | **allowed** — 2 documents, same slug |
-| `bootcamps.photo` default | `"no-photo jpg"` — malformed |
-| `Course.weeks` type | `string` |
-| `Course.scholarshipsAvailable` | `true` — plural name is correct |
-| `reviews` compound unique | `bootcamp_1_user_1 UNIQUE` |
-| Orphaned courses | 0 — cascade working |
-| `sessions` TTL | `expireAfterSeconds: 0` |
-| Bootcamp cascade delete | Removes courses — confirmed |
-| `averageRating` on review delete | **Recalculates** — 7 → 10 |
-| `averageCost` on course delete | **Recalculates** — 15000 → 10000 → cleared |
-| `address` required after unset | `validate()` fails — bug reproduced |
-| Roles in live data | `publisher`, `user` — no `admin` |
+| Check                            | Result                                                 |
+| -------------------------------- | ------------------------------------------------------ |
+| Live collections                 | `sessions`, `reviews`, `users`, `bootcamps`, `courses` |
+| Live indexes                     | 9 non-`_id` indexes; matches §1.4 exactly              |
+| `users` timestamps               | **absent** — 16/16 documents                           |
+| `bootcamps.address`              | **absent** — 0/4 documents                             |
+| `bootcamps.location.state`       | **absent** — 0/4 documents                             |
+| `bootcamps.slug` index           | **does not exist**                                     |
+| Duplicate slugs                  | **allowed** — 2 documents, same slug                   |
+| `bootcamps.photo` default        | `"no-photo jpg"` — malformed                           |
+| `Course.weeks` type              | `string`                                               |
+| `Course.scholarshipsAvailable`   | `true` — plural name is correct                        |
+| `reviews` compound unique        | `bootcamp_1_user_1 UNIQUE`                             |
+| Orphaned courses                 | 0 — cascade working                                    |
+| `sessions` TTL                   | `expireAfterSeconds: 0`                                |
+| Bootcamp cascade delete          | Removes courses — confirmed                            |
+| `averageRating` on review delete | **Recalculates** — 7 → 10                              |
+| `averageCost` on course delete   | **Recalculates** — 15000 → 10000 → cleared             |
+| `address` required after unset   | `validate()` fails — bug reproduced                    |
+| Roles in live data               | `publisher`, `user` — no `admin`                       |
 
 **Not verified:** behaviour on MongoDB Atlas (local is mongod 9.0.8), and production index state — only the local `bnodeapi` database was inspected. Production may have indexes created out-of-band.
 
 ---
 
-**Document version**: 1.0
+**Document version**: 2.0
 **Last updated**: 2026-12-20
 **Maintained by**: SOURAV ROY

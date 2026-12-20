@@ -1,16 +1,17 @@
-const { createUser, updateUser } = require("../controllers/usersController");
-const { User } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   User: {
-    create: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    create: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
 
+const { createUser, updateUser } = require("../controllers/usersController");
+const { User } = require("../models");
+
 describe("User Controller - Mass Assignment Security", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("createUser", () => {
@@ -37,10 +38,10 @@ describe("User Controller - Mass Assignment Security", () => {
       };
 
       const res = {
-        status: jest.fn().mockReturnThis(),
-        json: jest.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
       };
-      const next = jest.fn();
+      const next = vi.fn();
 
       await createUser(req, res, next);
 
@@ -82,10 +83,10 @@ describe("User Controller - Mass Assignment Security", () => {
       };
 
       const res = {
-        status: jest.fn().mockReturnThis(),
-        json: jest.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
       };
-      const next = jest.fn();
+      const next = vi.fn();
 
       await updateUser(req, res, next);
 

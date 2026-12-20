@@ -2,8 +2,8 @@
   "openapi": "3.0.0",
   "info": {
     "title": "Bootcamp API",
-    "version": "1.0.0",
-    "description": "A comprehensive API for managing bootcamps, courses, reviews, and users.",
+    "version": "2.0.0",
+    "description": "REST API for managing bootcamps, courses, reviews, and users. Uses jose HS256 JWTs, Zod 4 request validation, configurable CORS_ORIGIN allowlist, lusca CSRF protection outside development, GET /health readiness check, and uniform JSON 404/error envelopes.",
     "contact": {
       "name": "Sourav Roy",
       "email": "souravroy.nsu@gmail.com"
@@ -13,7 +13,19 @@
     {
       "url": "http://localhost:4444/api/v1",
       "description": "Development server"
+    },
+    {
+      "url": "https://bootcamps.vercel.app/api/v1",
+      "description": "Production server"
     }
+  ],
+  "tags": [
+    { "name": "Health", "description": "Service health and readiness" },
+    { "name": "Auth", "description": "Authentication, tokens, CSRF, and profile management" },
+    { "name": "Bootcamps", "description": "Bootcamp directory, radius search, and photo upload" },
+    { "name": "Courses", "description": "Courses belonging to bootcamps" },
+    { "name": "Reviews", "description": "Public bootcamp reviews" },
+    { "name": "Users", "description": "Admin user management" }
   ],
   "components": {
     "securitySchemes": {
@@ -24,65 +36,93 @@
       }
     },
     "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "status": { "type": "string", "example": "ok" },
+          "db": {
+            "type": "string",
+            "enum": ["disconnected", "connected", "connecting", "disconnecting", "unknown"],
+            "example": "connected"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } },
+              { "type": "object", "additionalProperties": { "type": "string" } }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": ["body", "params", "query"],
+            "description": "Present on Zod validation errors"
+          }
+        }
+      },
+      "ValidationErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "example": {
+              "email": "Please provide a valid email",
+              "password": "Password must be at least 6 characters long and include at least one uppercase letter, one lowercase letter, one number, and one special character"
+            }
+          },
+          "source": { "type": "string", "example": "body" }
+        }
+      },
+      "NotFoundResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": { "type": "string", "example": "Route not found" }
+        }
+      },
       "Bootcamp": {
         "type": "object",
-        "required": [
-          "name",
-          "description",
-          "address"
-        ],
+        "required": ["name", "description", "address", "careers"],
         "properties": {
-          "id": {
-            "type": "string",
-            "description": "The auto-generated id of the bootcamp"
-          },
-          "name": {
-            "type": "string",
-            "description": "The name of the bootcamp"
-          },
-          "description": {
-            "type": "string",
-            "description": "The description of the bootcamp"
-          },
-          "website": {
-            "type": "string",
-            "description": "The website of the bootcamp"
-          },
-          "phone": {
-            "type": "string",
-            "description": "The phone number of the bootcamp"
-          },
-          "email": {
-            "type": "string",
-            "description": "The email of the bootcamp"
-          },
-          "address": {
-            "type": "string",
-            "description": "The address of the bootcamp"
-          },
+          "id": { "type": "string", "description": "The auto-generated id of the bootcamp" },
+          "name": { "type": "string", "maxLength": 100, "description": "The name of the bootcamp" },
+          "slug": { "type": "string", "description": "Indexed slug generated from name on create and rename" },
+          "description": { "type": "string", "maxLength": 500, "description": "The description of the bootcamp" },
+          "website": { "type": "string", "format": "uri", "description": "HTTP or HTTPS URL only" },
+          "phone": { "type": "string", "maxLength": 20, "description": "The phone number of the bootcamp" },
+          "email": { "type": "string", "format": "email", "description": "The email of the bootcamp" },
+          "address": { "type": "string", "description": "Geocoded into location on save and update" },
           "careers": {
             "type": "array",
+            "minItems": 1,
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "Web Development",
+                "Mobile Development",
+                "UI/UX",
+                "Data Science",
+                "Business",
+                "Other"
+              ]
             },
             "description": "The careers offered by the bootcamp"
           },
-          "housing": {
-            "type": "boolean",
-            "description": "Whether housing is provided"
-          },
-          "jobAssistance": {
-            "type": "boolean",
-            "description": "Whether job assistance is provided"
-          },
-          "jobGuarantee": {
-            "type": "boolean",
-            "description": "Whether job guarantee is provided"
-          },
-          "acceptGi": {
-            "type": "boolean",
-            "description": "Whether GI Bill is accepted"
-          }
+          "photo": { "type": "string", "default": "no-photo.jpg", "description": "Uploaded filename" },
+          "housing": { "type": "boolean", "default": false },
+          "jobAssistance": { "type": "boolean", "default": false },
+          "jobGuarantee": { "type": "boolean", "default": false },
+          "acceptGi": { "type": "boolean", "default": false },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
         },
         "example": {
           "name": "Devworks Bootcamp",
@@ -91,11 +131,7 @@
           "phone": "111-111-1111",
           "email": "user@gmail.com",
           "address": "23 Main St, Boston MA",
-          "careers": [
-            "Web Development",
-            "UI/UX",
-            "Business"
-          ],
+          "careers": ["Web Development", "UI/UX", "Business"],
           "housing": true,
           "jobAssistance": true,
           "jobGuarantee": false,
@@ -104,57 +140,31 @@
       },
       "Course": {
         "type": "object",
-        "required": [
-          "title",
-          "description",
-          "weeks",
-          "tuition",
-          "minimumSkill",
-          "bootcamp"
-        ],
+        "required": ["title", "description", "weeks", "tuition", "minimumSkill", "bootcamp"],
         "properties": {
-          "id": {
-            "type": "string",
-            "description": "The auto-generated id of the course"
-          },
-          "title": {
-            "type": "string",
-            "description": "The title of the course"
-          },
-          "description": {
-            "type": "string",
-            "description": "The description of the course"
-          },
-          "weeks": {
-            "type": "string",
-            "description": "The duration of the course in weeks"
-          },
-          "tuition": {
-            "type": "number",
-            "description": "The tuition cost of the course"
-          },
+          "id": { "type": "string", "description": "The auto-generated id of the course" },
+          "title": { "type": "string", "description": "The title of the course" },
+          "description": { "type": "string", "description": "The description of the course" },
+          "weeks": { "type": "string", "description": "The duration of the course in weeks (stored as string)" },
+          "tuition": { "type": "number", "description": "The tuition cost of the course" },
           "minimumSkill": {
             "type": "string",
-            "enum": [
-              "beginner",
-              "intermediate",
-              "advanced"
-            ],
+            "enum": ["beginner", "intermediate", "advanced"],
             "description": "The minimum skill required for the course"
           },
           "scholarshipsAvailable": {
             "type": "boolean",
-            "description": "Whether scholarships are available"
+            "default": false,
+            "description": "Whether scholarships are available (aligned plural field name)"
           },
-          "bootcamp": {
-            "type": "string",
-            "description": "The ID of the bootcamp the course belongs to"
-          }
+          "bootcamp": { "type": "string", "description": "The 24-hex ObjectId of the bootcamp" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
         },
         "example": {
           "title": "Front End Web Development",
           "description": "This course will teach you how to build high quality web applications with technologies like React, Redux, Node.js, PHP & Laravel",
-          "weeks": 8,
+          "weeks": "8",
           "tuition": 8000,
           "minimumSkill": "intermediate",
           "scholarshipsAvailable": true,
@@ -163,211 +173,161 @@
       },
       "Review": {
         "type": "object",
-        "required": [
-          "title",
-          "text",
-          "rating",
-          "bootcamp",
-          "user"
-        ],
+        "required": ["title", "text", "rating"],
         "properties": {
-          "id": {
-            "type": "string",
-            "description": "The auto-generated id of the review"
-          },
-          "title": {
-            "type": "string",
-            "description": "The title of the review"
-          },
-          "text": {
-            "type": "string",
-            "description": "The text of the review"
-          },
-          "rating": {
-            "type": "number",
-            "description": "The rating of the review"
-          },
-          "bootcamp": {
-            "type": "string",
-            "description": "The ID of the bootcamp the review belongs to"
-          },
-          "user": {
-            "type": "string",
-            "description": "The ID of the user who wrote the review"
-          }
+          "id": { "type": "string", "description": "The auto-generated id of the review" },
+          "title": { "type": "string", "maxLength": 100, "description": "The title of the review" },
+          "text": { "type": "string", "description": "The text of the review" },
+          "rating": { "type": "number", "minimum": 1, "maximum": 10, "description": "Rating from 1 to 10" },
+          "bootcamp": { "type": "string", "description": "Overwritten from :bootcampId on nested POST" },
+          "user": { "type": "string", "description": "Set server-side from authenticated user" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
         },
         "example": {
           "title": "Great Bootcamp",
           "text": "This bootcamp was amazing!",
-          "rating": 9,
-          "bootcamp": "5d713995b721c3bb38c1f5d0",
-          "user": "5d7a514b5d2c12c7449be045"
+          "rating": 9
         }
       },
       "User": {
         "type": "object",
-        "required": [
-          "name",
-          "email",
-          "password"
-        ],
+        "required": ["name", "email", "password"],
         "properties": {
-          "id": {
-            "type": "string",
-            "description": "The auto-generated id of the user"
-          },
-          "name": {
-            "type": "string",
-            "description": "The name of the user"
-          },
-          "email": {
-            "type": "string",
-            "description": "The email of the user"
-          },
+          "id": { "type": "string", "description": "The auto-generated id of the user" },
+          "name": { "type": "string", "description": "The name of the user" },
+          "email": { "type": "string", "format": "email", "description": "RFC-friendly unique email address" },
           "role": {
             "type": "string",
-            "enum": [
-              "user",
-              "publisher"
-            ],
+            "enum": ["user", "publisher", "admin"],
+            "default": "user",
             "description": "The role of the user"
           },
           "password": {
             "type": "string",
-            "description": "The password of the user"
+            "writeOnly": true,
+            "description": "Write-only; never returned in API responses (including POST /users)"
           },
-          "createdAt": {
-            "type": "string",
-            "format": "date",
-            "description": "The date the user was created"
-          }
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
         },
         "example": {
           "name": "John Doe",
-          "email": "john@gmail.com",
-          "role": "user",
-          "password": "password123"
+          "email": "first.last@company.io",
+          "role": "user"
         }
       }
     }
   },
-  "security": [
-    {
-      "bearerAuth": []
-    }
-  ],
+  "security": [{ "bearerAuth": [] }],
   "paths": {
+    "/health": {
+      "servers": [
+        { "url": "http://localhost:4444", "description": "Development root" },
+        { "url": "https://bootcamps.vercel.app", "description": "Production root" }
+      ],
+      "get": {
+        "summary": "Health check",
+        "tags": ["Health"],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/register": {
       "post": {
-        "summary": "Register a user",
-        "tags": [
-          "Auth"
-        ],
+        "summary": "Register a user (always assigned role 'user')",
+        "tags": ["Auth"],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "name",
-                  "email",
-                  "password",
-                  "role"
-                ],
+                "required": ["name", "email", "password"],
                 "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "email": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string"
-                  },
-                  "role": {
-                    "type": "string"
-                  }
+                  "name": { "type": "string" },
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "description": "Min 6 chars, upper, lower, digit, special char" },
+                  "role": { "type": "string", "enum": ["user", "publisher"], "description": "Ignored; defaults to 'user'" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
+          "200": { "description": "Success (returns JWT token and sets httpOnly cookie)" },
           "400": {
-            "description": "Bad Request"
-          }
+            "description": "Zod validation error or duplicate email",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "429": { "description": "Too many requests (10 / 10 min)" }
         }
       }
     },
     "/auth/login": {
       "post": {
         "summary": "Login user",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "email",
-                  "password"
-                ],
+                "required": ["email", "password"],
                 "properties": {
-                  "email": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string"
-                  }
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
+          "200": { "description": "Success (returns JWT token and sets httpOnly cookie)" },
           "400": {
-            "description": "Bad Request"
+            "description": "Zod validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
           },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "401": { "description": "Invalid credentials" },
+          "429": { "description": "Too many requests (10 / 10 min)" }
         }
       }
     },
     "/auth/logout": {
       "get": {
         "summary": "Logout user",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
+        "security": [],
         "responses": {
-          "200": {
-            "description": "Success"
-          }
+          "200": { "description": "Success (clears token cookie)" }
         }
       }
     },
-    "/auth/me": {
+    "/auth/csrf-token": {
       "get": {
-        "summary": "Get current logged in user",
-        "tags": [
-          "Auth"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Get CSRF token (required for mutating requests outside development)",
+        "tags": ["Auth"],
+        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -376,34 +336,45 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/User"
-                    }
+                    "success": { "type": "boolean", "example": true },
+                    "csrfToken": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "summary": "Get current logged in user",
+        "tags": ["Auth"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/User" }
                   }
                 }
               }
             }
           },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "401": { "description": "Unauthorized" }
         }
       }
     },
     "/auth/updatedetails": {
       "put": {
         "summary": "Update user details",
-        "tags": [
-          "Auth"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "tags": ["Auth"],
+        "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
@@ -411,123 +382,84 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "email": {
-                    "type": "string"
-                  }
+                  "name": { "type": "string" },
+                  "email": { "type": "string", "format": "email" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "200": { "description": "Success" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Unauthorized" }
         }
       }
     },
     "/auth/updatepassword": {
       "put": {
         "summary": "Update password",
-        "tags": [
-          "Auth"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "tags": ["Auth"],
+        "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "currentPassword",
-                  "newPassword"
-                ],
+                "required": ["currentPassword", "newPassword"],
                 "properties": {
-                  "currentPassword": {
-                    "type": "string"
-                  },
-                  "newPassword": {
-                    "type": "string"
-                  }
+                  "currentPassword": { "type": "string" },
+                  "newPassword": { "type": "string" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "200": { "description": "Success (returns fresh JWT token)" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Unauthorized / incorrect current password" }
         }
       }
     },
     "/auth/forgotpassword": {
       "post": {
-        "summary": "Forgot password",
-        "tags": [
-          "Auth"
-        ],
+        "summary": "Forgot password (anti-enumeration; uses APP_URL or config.hostname)",
+        "tags": ["Auth"],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "email"
-                ],
+                "required": ["email"],
                 "properties": {
-                  "email": {
-                    "type": "string"
-                  }
+                  "email": { "type": "string", "format": "email" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Email sent if registered" },
+          "400": { "description": "Validation error" },
+          "429": { "description": "Too many requests (5 / 15 min)" },
+          "500": { "description": "Email send failure" }
         }
       }
     },
     "/auth/resetpassword/{resettoken}": {
       "put": {
         "summary": "Reset password",
-        "tags": [
-          "Auth"
-        ],
+        "tags": ["Auth"],
+        "security": [],
         "parameters": [
           {
             "in": "path",
             "name": "resettoken",
-            "schema": {
-              "type": "string"
-            },
+            "schema": { "type": "string" },
             "required": true,
             "description": "Reset token"
           }
@@ -538,52 +470,40 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "password"
-                ],
+                "required": ["password"],
                 "properties": {
-                  "password": {
-                    "type": "string"
-                  }
+                  "password": { "type": "string" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          }
+          "200": { "description": "Success (returns JWT token)" },
+          "400": { "description": "Invalid/expired token or validation error" },
+          "429": { "description": "Too many requests (10 / 15 min)" }
         }
       }
     },
     "/bootcamps/radius/{zipcode}/{distance}": {
       "get": {
-        "summary": "Get bootcamps within a radius",
-        "tags": [
-          "Bootcamps"
-        ],
+        "summary": "Get bootcamps within a radius (miles)",
+        "tags": ["Bootcamps"],
+        "security": [],
         "parameters": [
           {
             "in": "path",
             "name": "zipcode",
-            "schema": {
-              "type": "string"
-            },
+            "schema": { "type": "string", "minLength": 1, "maxLength": 20 },
             "required": true,
-            "description": "Zipcode"
+            "description": "Zipcode (trimmed 1-20 chars)"
           },
           {
             "in": "path",
             "name": "distance",
-            "schema": {
-              "type": "integer"
-            },
+            "schema": { "type": "number", "exclusiveMinimum": 0, "maximum": 12500 },
             "required": true,
-            "description": "Distance in miles"
+            "description": "Finite distance in miles (0 < distance <= 12500)"
           }
         ],
         "responses": {
@@ -594,32 +514,34 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "count": {
-                      "type": "integer"
-                    },
+                    "success": { "type": "boolean" },
+                    "count": { "type": "integer" },
                     "data": {
                       "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Bootcamp"
-                      }
+                      "items": { "$ref": "#/components/schemas/Bootcamp" }
                     }
                   }
                 }
               }
             }
-          }
+          },
+          "400": {
+            "description": "Invalid zipcode or distance parameter",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": { "description": "No location found for zipcode" }
         }
       }
     },
     "/bootcamps": {
       "get": {
         "summary": "Get all bootcamps",
-        "tags": [
-          "Bootcamps"
-        ],
+        "tags": ["Bootcamps"],
+        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -628,20 +550,14 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "count": {
-                      "type": "integer"
-                    },
-                    "pagination": {
-                      "type": "object"
-                    },
+                    "success": { "type": "boolean" },
+                    "total": { "type": "integer" },
+                    "totalPages": { "type": "integer" },
+                    "count": { "type": "integer" },
+                    "pagination": { "type": "object" },
                     "data": {
                       "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Bootcamp"
-                      }
+                      "items": { "$ref": "#/components/schemas/Bootcamp" }
                     }
                   }
                 }
@@ -651,54 +567,32 @@
         }
       },
       "post": {
-        "summary": "Create a new bootcamp",
-        "tags": [
-          "Bootcamps"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Create a new bootcamp (publisher or admin)",
+        "tags": ["Bootcamps"],
+        "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Bootcamp"
-              }
+              "schema": { "$ref": "#/components/schemas/Bootcamp" }
             }
           }
         },
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "201": { "description": "Created" },
+          "400": { "description": "Validation error or publisher already owns a bootcamp" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (role not permitted)" }
         }
       }
     },
     "/bootcamps/{id}": {
       "get": {
         "summary": "Get a single bootcamp",
-        "tags": [
-          "Bootcamps"
-        ],
+        "tags": ["Bootcamps"],
+        "security": [],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Bootcamp ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Bootcamp ID" }
         ],
         "responses": {
           "200": {
@@ -708,123 +602,61 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/Bootcamp"
-                    }
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/Bootcamp" }
                   }
                 }
               }
             }
           },
-          "404": {
-            "description": "Not Found"
-          }
+          "404": { "description": "Not Found" }
         }
       },
       "put": {
-        "summary": "Update a bootcamp",
-        "tags": [
-          "Bootcamps"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Update a bootcamp (re-slugifies name, fail-open re-geocodes address)",
+        "tags": ["Bootcamps"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Bootcamp ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Bootcamp ID" }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Bootcamp"
-              }
+              "schema": { "$ref": "#/components/schemas/Bootcamp" }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not owner or disallowed role)" },
+          "404": { "description": "Not Found" }
         }
       },
       "delete": {
-        "summary": "Delete a bootcamp",
-        "tags": [
-          "Bootcamps"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Delete a bootcamp (cascades courses and reviews)",
+        "tags": ["Bootcamps"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Bootcamp ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Bootcamp ID" }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not owner or disallowed role)" },
+          "404": { "description": "Not Found" }
         }
       }
     },
     "/bootcamps/{id}/photo": {
       "put": {
-        "summary": "Upload a photo for a bootcamp",
-        "tags": [
-          "Bootcamps"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Upload a photo for a bootcamp (jpeg, png, gif, webp only; SVG rejected)",
+        "tags": ["Bootcamps"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Bootcamp ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Bootcamp ID" }
         ],
         "requestBody": {
           "content": {
@@ -832,37 +664,27 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
+                  "file": { "type": "string", "format": "binary" }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "400": { "description": "Missing file, disallowed MIME (incl. image/svg+xml), bad extension, or invalid path" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not owner or disallowed role)" },
+          "404": { "description": "Not Found" },
+          "413": { "description": "File exceeds MAX_FILE_UPLOAD (default 1,000,000 bytes)" }
         }
       }
     },
     "/courses": {
       "get": {
         "summary": "Get all courses",
-        "tags": [
-          "Courses"
-        ],
+        "tags": ["Courses"],
+        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -871,20 +693,14 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "count": {
-                      "type": "integer"
-                    },
-                    "pagination": {
-                      "type": "object"
-                    },
+                    "success": { "type": "boolean" },
+                    "total": { "type": "integer" },
+                    "totalPages": { "type": "integer" },
+                    "count": { "type": "integer" },
+                    "pagination": { "type": "object" },
                     "data": {
                       "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Course"
-                      }
+                      "items": { "$ref": "#/components/schemas/Course" }
                     }
                   }
                 }
@@ -894,54 +710,67 @@
         }
       },
       "post": {
-        "summary": "Create a new course",
-        "tags": [
-          "Courses"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
+        "summary": "Unnested POST returns 400 (use /bootcamps/{bootcampId}/courses)",
+        "tags": ["Courses"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/Course" }
+            }
           }
+        },
+        "responses": {
+          "400": { "description": "Bootcamp ID is required" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" }
+        }
+      }
+    },
+    "/bootcamps/{bootcampId}/courses": {
+      "get": {
+        "summary": "Get courses for a bootcamp (unpaginated)",
+        "tags": ["Courses"],
+        "security": [],
+        "parameters": [
+          { "in": "path", "name": "bootcampId", "schema": { "type": "string" }, "required": true }
+        ],
+        "responses": {
+          "200": { "description": "Success" }
+        }
+      },
+      "post": {
+        "summary": "Create a new course under a bootcamp",
+        "tags": ["Courses"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "in": "path", "name": "bootcampId", "schema": { "type": "string" }, "required": true }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Course"
-              }
+              "schema": { "$ref": "#/components/schemas/Course" }
             }
           }
         },
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "201": { "description": "Created" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not bootcamp owner or disallowed role)" },
+          "404": { "description": "Bootcamp not found" }
         }
       }
     },
     "/courses/{id}": {
       "get": {
         "summary": "Get a single course",
-        "tags": [
-          "Courses"
-        ],
+        "tags": ["Courses"],
+        "security": [],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Course ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Course ID" }
         ],
         "responses": {
           "200": {
@@ -951,108 +780,59 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/Course"
-                    }
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/Course" }
                   }
                 }
               }
             }
           },
-          "404": {
-            "description": "Not Found"
-          }
+          "404": { "description": "Not Found" }
         }
       },
       "put": {
         "summary": "Update a course",
-        "tags": [
-          "Courses"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "tags": ["Courses"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Course ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Course ID" }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Course"
-              }
+              "schema": { "$ref": "#/components/schemas/Course" }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not owner or disallowed role)" },
+          "404": { "description": "Not Found" }
         }
       },
       "delete": {
         "summary": "Delete a course",
-        "tags": [
-          "Courses"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "tags": ["Courses"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Course ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Course ID" }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not owner or disallowed role)" },
+          "404": { "description": "Not Found" }
         }
       }
     },
     "/reviews": {
       "get": {
         "summary": "Get all reviews",
-        "tags": [
-          "Reviews"
-        ],
+        "tags": ["Reviews"],
+        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -1061,20 +841,14 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "count": {
-                      "type": "integer"
-                    },
-                    "pagination": {
-                      "type": "object"
-                    },
+                    "success": { "type": "boolean" },
+                    "total": { "type": "integer" },
+                    "totalPages": { "type": "integer" },
+                    "count": { "type": "integer" },
+                    "pagination": { "type": "object" },
                     "data": {
                       "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Review"
-                      }
+                      "items": { "$ref": "#/components/schemas/Review" }
                     }
                   }
                 }
@@ -1084,54 +858,67 @@
         }
       },
       "post": {
-        "summary": "Create a review",
-        "tags": [
-          "Reviews"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
+        "summary": "Unnested POST returns 400 (use /bootcamps/{bootcampId}/reviews)",
+        "tags": ["Reviews"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/Review" }
+            }
           }
+        },
+        "responses": {
+          "400": { "description": "Bootcamp ID is required" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" }
+        }
+      }
+    },
+    "/bootcamps/{bootcampId}/reviews": {
+      "get": {
+        "summary": "Get reviews for a bootcamp (unpaginated)",
+        "tags": ["Reviews"],
+        "security": [],
+        "parameters": [
+          { "in": "path", "name": "bootcampId", "schema": { "type": "string" }, "required": true }
+        ],
+        "responses": {
+          "200": { "description": "Success" }
+        }
+      },
+      "post": {
+        "summary": "Create a review for a bootcamp (user or admin)",
+        "tags": ["Reviews"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "in": "path", "name": "bootcampId", "schema": { "type": "string" }, "required": true }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Review"
-              }
+              "schema": { "$ref": "#/components/schemas/Review" }
             }
           }
         },
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "201": { "description": "Created" },
+          "400": { "description": "Validation error or duplicate review" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (disallowed role)" },
+          "404": { "description": "Bootcamp not found" }
         }
       }
     },
     "/reviews/{id}": {
       "get": {
         "summary": "Get a single review",
-        "tags": [
-          "Reviews"
-        ],
+        "tags": ["Reviews"],
+        "security": [],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Review ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Review ID" }
         ],
         "responses": {
           "200": {
@@ -1141,113 +928,59 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/Review"
-                    }
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/Review" }
                   }
                 }
               }
             }
           },
-          "404": {
-            "description": "Not Found"
-          }
+          "404": { "description": "Not Found" }
         }
       },
       "put": {
         "summary": "Update a review",
-        "tags": [
-          "Reviews"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "tags": ["Reviews"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Review ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Review ID" }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Review"
-              }
+              "schema": { "$ref": "#/components/schemas/Review" }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not owner or disallowed role)" },
+          "404": { "description": "Not Found" }
         }
       },
       "delete": {
         "summary": "Delete a review",
-        "tags": [
-          "Reviews"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "tags": ["Reviews"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "Review ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "Review ID" }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (not owner or disallowed role)" },
+          "404": { "description": "Not Found" }
         }
       }
     },
     "/users": {
       "get": {
-        "summary": "Get all users",
-        "tags": [
-          "Users"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Get all users (admin only)",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
         "responses": {
           "200": {
             "description": "Success",
@@ -1256,85 +989,51 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "count": {
-                      "type": "integer"
-                    },
-                    "pagination": {
-                      "type": "object"
-                    },
+                    "success": { "type": "boolean" },
+                    "total": { "type": "integer" },
+                    "totalPages": { "type": "integer" },
+                    "count": { "type": "integer" },
+                    "pagination": { "type": "object" },
                     "data": {
                       "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/User"
-                      }
+                      "items": { "$ref": "#/components/schemas/User" }
                     }
                   }
                 }
               }
             }
           },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (admin only)" }
         }
       },
       "post": {
-        "summary": "Create a user",
-        "tags": [
-          "Users"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Create a user (admin only; password and reset fields stripped from response)",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/User"
-              }
+              "schema": { "$ref": "#/components/schemas/User" }
             }
           }
         },
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          }
+          "201": { "description": "Created" },
+          "400": { "description": "Validation error or duplicate email" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (admin only)" }
         }
       }
     },
     "/users/{id}": {
       "get": {
-        "summary": "Get a single user",
-        "tags": [
-          "Users"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Get a single user (admin only)",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "User ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "User ID" }
         ],
         "responses": {
           "200": {
@@ -1344,102 +1043,56 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/User"
-                    }
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/User" }
                   }
                 }
               }
             }
           },
-          "404": {
-            "description": "Not Found"
-          }
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (admin only)" },
+          "404": { "description": "Not Found" }
         }
       },
       "put": {
-        "summary": "Update a user",
-        "tags": [
-          "Users"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Update a user (admin only; self-demotion blocked)",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "User ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "User ID" }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/User"
-              }
+              "schema": { "$ref": "#/components/schemas/User" }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "400": { "description": "Validation error or self-demotion blocked" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (admin only)" },
+          "404": { "description": "Not Found" }
         }
       },
       "delete": {
-        "summary": "Delete a user",
-        "tags": [
-          "Users"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "summary": "Delete a user (admin only; self-delete blocked)",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "description": "User ID"
-          }
+          { "in": "path", "name": "id", "schema": { "type": "string" }, "required": true, "description": "User ID" }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          }
+          "200": { "description": "Success" },
+          "400": { "description": "Self-delete blocked" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden (admin only)" },
+          "404": { "description": "Not Found" }
         }
       }
     }
-  },
-  "tags": []
+  }
 }

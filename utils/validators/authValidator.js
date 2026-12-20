@@ -1,45 +1,40 @@
-const Joi = require("joi");
+const { z } = require("zod");
 
 // Security control: Password complexity regex requiring at least 1 uppercase, 1 lowercase, 1 number, and 1 special character
-const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_#^()\-+=\[\]{}|:<>,.~]).{6,}$/;
+const passwordRegex =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_#^()\-+=\[\]{}|:<>,.~]).{6,}$/;
 const passwordErrorMessage =
   "Password must be at least 6 characters long and include at least one uppercase letter, one lowercase letter, one number, and one special character";
 
-const registerSchema = Joi.object({
-  name: Joi.string().required(),
-  email: Joi.string().email().required(),
-  password: Joi.string().pattern(passwordRegex).required().messages({
-    "string.pattern.base": passwordErrorMessage,
-  }),
-  role: Joi.string().valid("user", "publisher"),
-}).unknown(true);
+const registerSchema = z.looseObject({
+  name: z.string().trim().min(1, "Name is required"),
+  email: z.email("Please provide a valid email"),
+  password: z.string().regex(passwordRegex, passwordErrorMessage),
+  role: z.enum(["user", "publisher"]).optional(),
+});
 
-const loginSchema = Joi.object({
-  email: Joi.string().email().required(),
-  password: Joi.string().required(),
-}).unknown(true);
+const loginSchema = z.looseObject({
+  email: z.email("Please provide a valid email"),
+  password: z.string().min(1, "Password is required"),
+});
 
-const resetPasswordSchema = Joi.object({
-  password: Joi.string().pattern(passwordRegex).required().messages({
-    "string.pattern.base": passwordErrorMessage,
-  }),
-}).unknown(true);
+const resetPasswordSchema = z.looseObject({
+  password: z.string().regex(passwordRegex, passwordErrorMessage),
+});
 
-const forgotPasswordSchema = Joi.object({
-  email: Joi.string().email().required(),
-}).unknown(true);
+const forgotPasswordSchema = z.looseObject({
+  email: z.email("Please provide a valid email"),
+});
 
-const updateDetailsSchema = Joi.object({
-  name: Joi.string().optional(),
-  email: Joi.string().email().optional(),
-}).unknown(true);
+const updateDetailsSchema = z.looseObject({
+  name: z.string().trim().min(1, "Name cannot be empty").optional(),
+  email: z.email("Please provide a valid email").optional(),
+});
 
-const updatePasswordSchema = Joi.object({
-  currentPassword: Joi.string().required(),
-  newPassword: Joi.string().pattern(passwordRegex).required().messages({
-    "string.pattern.base": passwordErrorMessage,
-  }),
-}).unknown(true);
+const updatePasswordSchema = z.looseObject({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: z.string().regex(passwordRegex, passwordErrorMessage),
+});
 
 module.exports = {
   registerSchema,

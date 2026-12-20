@@ -3,11 +3,11 @@
 | Field            | Value                                                                                                                                                                                   |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | System           | bootcamp-api (`apiNodeJS`)                                                                                                                                                              |
-| Document version | 2.0                                                                                                                                                                                     |
-| Status           | Sections 1–9 implemented · Sections 10–12 proposed, not yet built                                                                                                                       |
+| Document version | 3.0                                                                                                                                                                                     |
+| Status           | Sections 1–10 implemented (incl. `/health`, `403` ownership, `201` creates, Zod 4, `scholarshipsAvailable`, `CORS_ORIGIN`, `413` uploads) · Sections 11–12 proposed                     |
 | Owner            | SOURAV ROY                                                                                                                                                                              |
 | Last updated     | 2026-12-20                                                                                                                                                                              |
-| Base URL         | `https://bootcamps.vercel.app/api/v1`                                                                                                                                                   |
+| Base URL         | `https://bootcamps.vercel.app/api/v1` (plus root `/health` and `/docs`)                                                                                                                 |
 | Local            | `http://localhost:4444/api/v1`                                                                                                                                                          |
 | Interactive docs | `/docs` (Swagger UI, from `docs/swagger.json`)                                                                                                                                          |
 | Companion docs   | [PRODUCT_OVERVIEW.md](./PRODUCT_OVERVIEW.md) · [PRD_BOOTCAMP_LIFECYCLE.md](./PRD_BOOTCAMP_LIFECYCLE.md) · [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) · [PROJECT_FLOW.md](./PROJECT_FLOW.md) |
@@ -39,18 +39,37 @@
 
 ## 1. Conventions
 
-| Aspect            | Convention                                                                 |
-| ----------------- | -------------------------------------------------------------------------- |
-| Base path         | `/api/v1`                                                                  |
-| Content type      | `application/json` (except photo upload — `multipart/form-data`)           |
-| Auth transport    | `Authorization: Bearer <jwt>` **or** `token` cookie                        |
-| Success envelope  | `{ "success": true, "data": ... }`                                         |
-| List envelope     | `{ "success", "total", "totalPages", "count", "pagination", "data" }`      |
-| Error envelope    | `{ "success": false, "error": ..., "source": ... }`                        |
-| ID format         | 24-character hex string (MongoDB ObjectId), validated on every `:id` param |
-| Timestamps        | `createdAt` / `updatedAt`, ISO 8601                                        |
-| Default sort      | `-createdAt` (newest first)                                                |
-| Default page size | 5 · maximum 50                                                             |
+| Aspect            | Convention                                                                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base path         | `/api/v1` (operational `GET /health` and `/docs` at root)                                                                                                            |
+| Content type      | `application/json` (except photo upload — `multipart/form-data`)                                                                                                     |
+| Auth transport    | `Authorization: Bearer <jwt>` **or** `token` cookie (`jose` HS256)                                                                                                   |
+| Success envelope  | `{ "success": true, "data": ... }`                                                                                                                                   |
+| List envelope     | `{ "success", "total", "totalPages", "count", "pagination", "data" }`                                                                                                |
+| Error envelope    | `{ "success": false, "error": ..., "source"?: ... }` (`source` omitted when null/undefined; `stack` never exposed)                                                   |
+| CORS              | Controlled via `CORS_ORIGIN` comma-separated allowlist (`credentials: true`); no-`Origin` requests allowed; unset in production denies cross-origin browser requests |
+| ID format         | 24-character hex string (MongoDB ObjectId), validated on every `:id` param                                                                                           |
+| Timestamps        | `createdAt` / `updatedAt`, ISO 8601 (present on **all** 4 models incl. `User`)                                                                                       |
+| Default sort      | `-createdAt` (newest first)                                                                                                                                          |
+| Default page size | 5 · maximum 50                                                                                                                                                       |
+
+### Health check
+
+```
+GET /health
+```
+
+Public (mounted at root, bypasses DB wait).
+
+```json
+{
+  "success": true,
+  "status": "ok",
+  "db": "connected"
+}
+```
+
+`db` reports Mongoose connection state: `"disconnected"`, `"connected"`, `"connecting"`, `"disconnecting"`, or `"unknown"`. No secrets or URIs are exposed.
 
 ### Resource mounting
 
@@ -119,11 +138,11 @@ To create a publisher or admin, an existing admin must use `POST /users` with an
 
 ```js
 if (doc.user?.toString() !== req.user.id && req.user.role !== "admin") {
-  return next(new ErrorResponse("...", 401));
+  return next(new ErrorResponse("...", 403));
 }
 ```
 
-> **Note:** ownership failures return **401**, not 403. This is inconsistent with the `authorize()` middleware, which returns **403**. A `401` on an authenticated request is semantically wrong — it means "not authenticated". Worth normalising to 403.
+> Ownership failures and `authorize()` role rejections both return **`403` Forbidden** (RFC 9110). Authentication failures (missing/invalid/expired JWT, deleted user, wrong credentials) return **`401` Unauthorized**.
 
 ### 2.4 CSRF
 
@@ -146,7 +165,7 @@ Send it as the `x-csrf-token` header (or `_csrf` body field) on `POST` / `PUT` /
 | `POST /auth/forgotpassword`           | 5            | 15 min |
 | `PUT /auth/resetpassword/:resettoken` | 10           | 15 min |
 
-All keyed by IP. Auth limiters are created with `validate: { trustProxy: false }`.
+All keyed by IP under `app.set("trust proxy", 1)` using `express-rate-limit` v8 (no spoofable `x-forwarded-for` custom key generator; `standardHeaders: true`, `legacyHeaders: false`).
 
 ---
 
@@ -154,14 +173,14 @@ All keyed by IP. Auth limiters are created with `validate: { trustProxy: false }
 
 Available on every list endpoint using `advancedResults`.
 
-| Parameter   | Example                           | Behaviour                                                      |
-| ----------- | --------------------------------- | -------------------------------------------------------------- |
-| `select`    | `?select=name,slug,housing`       | Comma-separated field projection                               |
-| `sort`      | `?sort=name` · `?sort=-createdAt` | Comma-separated; `-` prefix = descending. Default `-createdAt` |
-| `page`      | `?page=2`                         | 1-based. Default 1                                             |
-| `limit`     | `?limit=10`                       | Default 5, **hard-capped at 50**                               |
-| _any field_ | `?housing=true`                   | Equality filter                                                |
-| _nested_    | `?location.state=MA`              | Dotted path filter                                             |
+| Parameter   | Example                           | Behaviour                                                                                                            |
+| ----------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `select`    | `?select=name,slug,housing`       | Comma-separated field projection (`+` tokens and `password`/`resetPasswordToken`/`resetPasswordExpire` are stripped) |
+| `sort`      | `?sort=name` · `?sort=-createdAt` | Comma-separated; `-` prefix = descending. Default `-createdAt`                                                       |
+| `page`      | `?page=2`                         | 1-based. Default 1                                                                                                   |
+| `limit`     | `?limit=10`                       | Default 5, **hard-capped at 50**                                                                                     |
+| _any field_ | `?housing=true`                   | Equality filter                                                                                                      |
+| _nested_    | `?location.state=MA`              | Dotted path filter                                                                                                   |
 
 ### Comparison operators
 
@@ -179,7 +198,7 @@ Suffix a field name with an operator:
 
 ### Sanitisation
 
-The filter object is passed through `express-mongo-sanitize` **before** operator substitution, so `?price[$gt]=0` cannot inject an arbitrary operator. Global `mongoSanitize` also strips `$` and `.` keys from `body`, `params`, `headers`, and `query`.
+The filter object is passed through `express-mongo-sanitize` **before** operator substitution, and `transformFilterOperators` converts only **nested object keys** matching `gt|gte|lt|lte|in` (`depth > 0`) to `$gt|$gte|$lt|$lte|$in` — string values are never rewritten, and prototype keys (`__proto__`, `constructor`, `prototype`) are ignored. Global `mongoSanitize` also strips `$` and `.` keys from `body`, `params`, `headers`, and `query`.
 
 ---
 
@@ -212,7 +231,7 @@ The filter object is passed through `express-mongo-sanitize` **before** operator
     "careers": ["Web Development", "UI/UX", "Mobile Development"],
     "averageRating": 9,
     "averageCost": 12000,
-    "photo": "no-photo jpg",
+    "photo": "no-photo.jpg",
     "housing": false,
     "jobAssistance": true,
     "jobGuarantee": false,
@@ -225,7 +244,7 @@ The filter object is passed through `express-mongo-sanitize` **before** operator
 }
 ```
 
-> `id` is a virtual (from `toJSON: { virtuals: true }`) duplicating `_id`. `photo` defaults to the malformed string `"no-photo jpg"` — a missing `.` in the model's default value. Harmless unless a client builds an image URL from it.
+> `id` is a virtual (from `toJSON: { virtuals: true }`) duplicating `_id`. `photo` defaults to `"no-photo.jpg"`.
 
 ### 4.2 List — `advancedResults`
 
@@ -281,7 +300,7 @@ Also unpaginated.
 
 ### 4.6 Create
 
-`POST /bootcamps` and `POST /users` return **201**. `POST /courses`, `POST /reviews`, and `POST /auth/register` return **200**.
+`POST /bootcamps`, `POST /courses`, `POST /reviews`, and `POST /users` all return **`201`**. `POST /auth/register` returns **`200`**.
 
 ---
 
@@ -292,50 +311,73 @@ Also unpaginated.
 ```json
 {
   "success": false,
-  "error": "Bootcamp not found with id 5d713a66ec8f2b88b8f830b8",
-  "source": null
+  "error": "Bootcamp not found with id 5d713a66ec8f2b88b8f830b8"
 }
 ```
 
-`error` holds a **string** for most failures, or an **object** for validation failures (§5.3). `source` names the validated request property (`"body"`, `"params"`, `"query"`) or is `null`.
+`error` holds a **string** for most failures, an **array** for Mongoose `ValidationError`, or an **object** for Zod validation failures (§5.3). `source` names the validated request property (`"body"`, `"params"`, `"query"`) when present and is omitted otherwise. Stack traces are logged server-side only and **never** returned in HTTP responses.
+
+Unmatched routes return JSON `404`:
+
+```json
+{
+  "success": false,
+  "error": "Route not found"
+}
+```
 
 ### 5.2 Status codes
 
-| Code | Meaning           | Trigger                                                                                                                               |
-| ---- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 200  | OK                | Successful read, update, delete, or 200-status create                                                                                 |
-| 201  | Created           | `POST /bootcamps`, `POST /users`                                                                                                      |
-| 400  | Bad request       | Validation failure, duplicate key (`11000`), Mongoose `ValidationError`, missing file, bad file type, admin self-demotion/self-delete |
-| 401  | Unauthorized      | Missing/invalid/expired token, user not found, **and ownership failures** (see §2.3)                                                  |
-| 403  | Forbidden         | `authorize()` role rejection                                                                                                          |
-| 404  | Not found         | Resource missing, `CastError` on an invalid ID                                                                                        |
-| 429  | Too many requests | Rate limit exceeded                                                                                                                   |
-| 500  | Server error      | Unhandled error, email send failure, file upload failure                                                                              |
+| Code | Meaning           | Trigger                                                                                                                                                                                                       |
+| ---- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200  | OK                | Successful read, update, delete, login/register/logout/CSRF, or `/health`                                                                                                                                     |
+| 201  | Created           | `POST /bootcamps`, `POST /courses`, `POST /reviews`, `POST /users`                                                                                                                                            |
+| 400  | Bad request       | Zod validation failure, invalid JSON body, duplicate key (`11000`), Mongoose `ValidationError`, missing/invalid upload (incl. SVG), missing `:bootcampId` on unnested create, admin self-demotion/self-delete |
+| 401  | Unauthorized      | Missing/invalid/expired `jose` HS256 JWT, deleted user, wrong login/current password                                                                                                                          |
+| 403  | Forbidden         | `authorize()` role rejection, **or** resource ownership mismatch, **or** missing/invalid CSRF token                                                                                                           |
+| 404  | Not found         | Unmatched route (`"Route not found"`), resource missing, `CastError` on an invalid ID                                                                                                                         |
+| 413  | Payload too large | File upload exceeding `MAX_FILE_UPLOAD` (default `1_000_000` bytes) via `express-fileupload`, or oversized request body                                                                                       |
+| 429  | Too many requests | Rate limit exceeded                                                                                                                                                                                           |
+| 500  | Server error      | Unhandled error, email send failure, file upload failure                                                                                                                                                      |
 
-### 5.3 Validation errors
+### 5.3 Validation errors (Zod 4)
 
-`validate(schema, property)` runs Joi with `abortEarly: false` and collects every failure into a `{ path: message }` map:
+`validate(schema, property)` runs Zod 4 `schema.safeParse(req[property])` and collects issues into a `{ path: message }` map (first issue per field path; does not mutate Express 5's `req.query`):
 
 ```json
 {
   "success": false,
   "error": {
-    "email": "must be a valid email",
+    "email": "Please provide a valid email",
     "password": "Password must be at least 6 characters long and include at least one uppercase letter, one lowercase letter, one number, and one special character"
   },
   "source": "body"
 }
 ```
 
+Example `params` validation error (invalid `:id` or out-of-range `:distance`):
+
+```json
+{
+  "success": false,
+  "error": {
+    "distance": "Distance cannot exceed 12500 miles"
+  },
+  "source": "params"
+}
+```
+
 ### 5.4 Error translation
 
-`middleware/error.js` rewrites specific Mongoose errors before responding:
+`middleware/error.js` rewrites specific framework/database errors before responding:
 
-| Mongoose error               | Response                              |
-| ---------------------------- | ------------------------------------- |
-| `CastError` (malformed ID)   | 404 `"Resource Not Found"`            |
-| code `11000` (duplicate key) | 400 `"Duplicate field value entered"` |
-| `ValidationError`            | 400, array of field messages          |
+| Error type                                     | Response                              |
+| ---------------------------------------------- | ------------------------------------- |
+| `CastError` (malformed ID)                     | 404 `"Resource Not Found"`            |
+| code `11000` (duplicate key)                   | 400 `"Duplicate field value entered"` |
+| `ValidationError`                              | 400, array of field messages          |
+| `SyntaxError` (`status: 400`, `"body" in err`) | 400 `"Invalid JSON payload"`          |
+| `413` / `entity.too.large`                     | 413 `"Payload too large"`             |
 
 Every error emits a structured JSON log line (`timestamp`, `level`, `message`, `name`, `code`, `stack`, `path`, `method`, `ip`, `source`, `validationErrors`) for Elastic APM / Grafana ingestion.
 
@@ -462,7 +504,7 @@ Public · rate limited 5 / 15 min
 
 **Response 200** — always `{ "success": true, "data": "Email sent if registered" }`, whether or not the address exists. No enumeration.
 
-A SHA-256 hashed token is stored with a 10-minute expiry; the **unhashed** token is emailed as a reset URL. If sending fails, the token fields are cleared and the response is `500` `"Email could not be send"`.
+A SHA-256 hashed token is stored with a 10-minute expiry; the **unhashed** token is emailed as a single-protocol reset URL built from `process.env.APP_URL` or bare `config.hostname` (`bootcamps.vercel.app`). If sending fails, the token fields are cleared and the response is `500` `"Email could not be send"`.
 
 ### 6.8 Reset password
 
@@ -564,7 +606,7 @@ POST /api/v1/bootcamps
 | `description`                                          | required, max 500 chars                                                                                   |
 | `address`                                              | required — geocoded into `location` on save                                                               |
 | `careers`                                              | required, array of: `Web Development`, `Mobile Development`, `UI/UX`, `Data Science`, `Business`, `Other` |
-| `website`                                              | optional, valid URI                                                                                       |
+| `website`                                              | optional, valid `http://` or `https://` URL (`javascript:` rejected)                                      |
 | `phone`                                                | optional, max 20 chars                                                                                    |
 | `email`                                                | optional, valid email                                                                                     |
 | `housing`, `jobAssistance`, `jobGuarantee`, `acceptGi` | optional booleans, default `false`                                                                        |
@@ -589,12 +631,12 @@ Owner or `admin`
 { "housing": false }
 ```
 
-`user` is stripped from the body before update. The body runs through the **full** `bootcampSchema`, so `name`, `description`, `address`, and `careers` are required even for a partial update.
+`user` is stripped from the body before update and mutable fields are explicitly whitelisted. Updating `name` regenerates `slug`; updating `address` re-geocodes fail-open (clears `address` on success, preserves `address` on failure). The body runs through the **full** `bootcampSchema`, so `name`, `description`, `address`, and `careers` are required even for a partial update.
 
 > **Known limitation:** `PUT /bootcamps/:id` is not a true partial update. A body of `{"housing": false}` fails validation because the required fields are absent. Clients must send the complete resource. `PATCH` would be the correct verb.
 
 **Response 200** — updated bootcamp.
-**Errors** — `404` not found · `401` not owner · `400` validation.
+**Errors** — `404` not found · `403` not owner · `400` validation.
 
 ### 7.5 Delete bootcamp
 
@@ -606,9 +648,9 @@ Owner or `admin`
 
 **Response 200** — `{ "success": true, "data": {} }`.
 
-**Cascade:** a `pre("deleteOne")` hook removes all courses belonging to the bootcamp. Reviews are **not** cascaded — they remain orphaned.
+**Cascade:** a `pre("deleteOne")` hook removes **both** all courses and all reviews belonging to the bootcamp concurrently via `Promise.all`.
 
-**Errors** — `404` not found · `401` not owner.
+**Errors** — `404` not found · `403` not owner.
 
 ### 7.6 Radius search
 
@@ -622,12 +664,10 @@ Public · `distance` in **miles**
 curl "https://bootcamps.vercel.app/api/v1/bootcamps/radius/02215/10"
 ```
 
-The zipcode is geocoded to coordinates, then a `$geoWithin` / `$centerSphere` query runs against the `2dsphere` index (Earth radius 3963 miles).
+The path params are validated via `radiusParamsSchema` (`zipcode`: trimmed 1–20 chars; `distance`: finite number `> 0` and `<= 12500`). The zipcode is geocoded to coordinates, then a `$geoWithin` / `$centerSphere` query runs against the `2dsphere` index (Earth radius 3963 miles).
 
 **Response 200** — `{ success, count, data }`, unpaginated.
-**Errors** — `404` `"No location found for provided zipcode <zipcode>"` if the geocoder returns nothing.
-
-> `:zipcode` and `:distance` are **not** validated — `distance` accepts any string and is coerced by the division. A non-numeric `distance` yields `NaN` and an empty result rather than a `400`.
+**Errors** — `400` invalid `zipcode` or `distance` · `404` `"No location found for provided zipcode <zipcode>"` if the geocoder returns nothing.
 
 ### 7.7 Upload bootcamp photo
 
@@ -646,16 +686,16 @@ curl -X PUT \
 
 **Response 200** — `{ "success": true, "data": "photo_<bootcampId>.jpg" }`.
 
-| Check       | Detail                                                         |
-| ----------- | -------------------------------------------------------------- |
-| Field name  | must be `file`                                                 |
-| MIME type   | must start with `image`                                        |
-| Extension   | `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`                       |
-| Size        | ≤ `MAX_FILE_UPLOAD` bytes (default 1,000,000)                  |
-| Filename    | `path.basename` sanitised; stored as `photo_<bootcampId><ext>` |
-| Destination | `FILE_UPLOAD_PATH` (default `./public/uploads`)                |
+| Check       | Detail                                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Field name  | must be `file`                                                                                                         |
+| MIME type   | strict allowlist: `image/jpeg`, `image/png`, `image/gif`, `image/webp` (**`image/svg+xml` rejected**)                  |
+| Extension   | `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`                                                                               |
+| Size        | ≤ `MAX_FILE_UPLOAD` bytes (default `1_000_000`; `express-fileupload` aborts with **`413`** before buffering full file) |
+| Filename    | `path.basename` sanitised; `path.resolve` confined; stored as `photo_<bootcampId><ext>`                                |
+| Destination | `FILE_UPLOAD_PATH` (default `./public/uploads`, auto-created recursively)                                              |
 
-**Errors** — `400` no files / wrong field name / not an image / bad extension / too large · `401` not owner · `404` bootcamp not found · `500` upload failure.
+**Errors** — `400` no files / wrong field name / disallowed MIME (incl. SVG) / bad extension / invalid path / controller size check · `403` not owner · `404` bootcamp not found · `413` exceeds `MAX_FILE_UPLOAD` middleware limit · `500` upload failure.
 
 > Files are written to the **local filesystem**, which is ephemeral on serverless hosts. Photos may disappear across deploys.
 
@@ -710,26 +750,24 @@ POST /api/v1/courses
   "weeks": "12",
   "tuition": 10000,
   "minimumSkill": "intermediate",
-  "scholarshipAvailable": true
+  "scholarshipsAvailable": true
 }
 ```
 
-| Field                  | Rules                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `title`                | required                                                                       |
-| `description`          | required                                                                       |
-| `weeks`                | required, **string**                                                           |
-| `tuition`              | required, number                                                               |
-| `minimumSkill`         | required — `beginner` \| `intermediate` \| `advanced`                          |
-| `scholarshipAvailable` | optional boolean                                                               |
-| `bootcamp`             | required in the schema; **overwritten** from `:bootcampId` on the nested route |
+| Field                   | Rules                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `title`                 | required                                                                       |
+| `description`           | required                                                                       |
+| `weeks`                 | required, **string**                                                           |
+| `tuition`               | required, number                                                               |
+| `minimumSkill`          | required — `beginner` \| `intermediate` \| `advanced`                          |
+| `scholarshipsAvailable` | optional boolean (aligned across Zod validator and Mongoose schema)            |
+| `bootcamp`              | required in the schema; **overwritten** from `:bootcampId` on the nested route |
 
-`user` is set server-side.
+`user` is set server-side. Fields are explicitly whitelisted.
 
-> **Field name mismatch:** the validator and docs say `scholarshipAvailable`, but `CourseModel.js:27` defines **`scholarshipsAvailable`** (plural). A value sent as `scholarshipAvailable` is **silently dropped** by Mongoose and the field keeps its `false` default. Use `scholarshipsAvailable` to set it.
-
-**Response 200** — created course.
-**Errors** — `404` bootcamp not found · `401` not the bootcamp owner · `400` validation.
+**Response 201** — created course.
+**Errors** — `400` missing `:bootcampId` (unnested `POST /api/v1/courses`) or validation · `403` not the bootcamp owner · `404` bootcamp not found.
 
 ### 8.5 Update course
 
@@ -749,7 +787,7 @@ Owner or `admin`
 All fields optional. `user` and `bootcamp` are stripped before update — a course cannot be reassigned.
 
 **Response 200** — updated course.
-**Errors** — `404` not found · `401` not owner · `400` validation.
+**Errors** — `404` not found · `403` not owner · `400` validation.
 
 ### 8.6 Delete course
 
@@ -763,7 +801,7 @@ Owner or `admin`
 
 Deleting a course triggers a `getAverageCost` recalculation on the parent bootcamp.
 
-**Errors** — `404` not found · `401` not owner.
+**Errors** — `404` not found · `403` not owner.
 
 ---
 
@@ -828,8 +866,8 @@ POST /api/v1/bootcamps/:bootcampId/reviews
 
 **One review per user per bootcamp**, enforced by a unique compound index `(bootcamp, user)`.
 
-**Response 200** — created review. A `post("save")` hook recalculates the bootcamp's `averageRating`.
-**Errors** — `404` bootcamp not found · `400` validation, or `"Duplicate field value entered"` on a second review.
+**Response 201** — created review. A `post("save")` hook recalculates the bootcamp's `averageRating`.
+**Errors** — `400` missing `:bootcampId`, validation, or `"Duplicate field value entered"` on a second review · `404` bootcamp not found.
 
 ### 9.5 Update review
 
@@ -849,7 +887,7 @@ Owner or `admin` · role must be `user` or `admin`
 All fields optional. `user` and `bootcamp` are stripped before update.
 
 **Response 200** — updated review.
-**Errors** — `404` not found · `401` not owner · `400` validation.
+**Errors** — `404` not found · `403` not owner · `400` validation.
 
 ### 9.6 Delete review
 
@@ -863,7 +901,7 @@ Owner or `admin` · role must be `user` or `admin`
 
 > A `post("deleteOne")` hook recalculates `averageRating`. When the last review is removed, the field is `$unset` rather than left stale.
 
-**Errors** — `404` not found · `401` not owner.
+**Errors** — `404` not found · `403` not owner.
 
 ---
 
@@ -918,7 +956,7 @@ POST /api/v1/users
 
 Explicit whitelist: only these four fields are read, so no mass assignment. **This is the only route that can grant a role.**
 
-**Response 201** — created user.
+**Response 201** — created user (`password`, `resetPasswordToken`, and `resetPasswordExpire` are stripped from the response).
 **Errors** — `400` validation or duplicate email.
 
 ### 10.4 Update user
@@ -1143,45 +1181,46 @@ The previous version of this document contained factual errors. All corrected ab
 
 ### 13.2 Wrong or misleading content
 
-| #   | Issue                                                                                      | Correction                                                                                                                                |
-| --- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 7   | Registration documented as accepting `role`                                                | Accepted by the schema but **ignored** by the controller — every account is created as `user`                                             |
-| 8   | `scholarhipsAvailable` (typo) used in every course example                                 | The model field is **`scholarshipsAvailable`** (plural). The validator and docs say `scholarshipAvailable`, which Mongoose silently drops |
-| 9   | "Only one bootcamp per publisher" stated as a feature                                      | Accurate, but it **blocks the lifecycle** — flagged in §7.3                                                                               |
-| 10  | Radius search marked `@access Private` in the controller comment                           | The route has no `protect` — it is **public**                                                                                             |
-| 11  | Live JWT in the Authorization header example                                               | Removed. Tokens in docs should not be real                                                                                                |
-| 12  | Bootcamp create example used `XSS-CLEAN<script>alert(1)</script>` in the name              | Replaced with a clean value. `xss-clean` is disabled in `index.js`; the payload was misleading                                            |
-| 13  | No status codes documented                                                                 | Added throughout (§5.2)                                                                                                                   |
-| 14  | No error response shapes                                                                   | Added (§5.1, §5.3)                                                                                                                        |
-| 15  | No pagination defaults or the 50 cap                                                       | Added (§1, §3)                                                                                                                            |
-| 16  | No mention of CSRF or rate limits                                                          | Added (§2.4, §2.5)                                                                                                                        |
-| 17  | No mention of the nested-vs-standalone envelope difference                                 | Added (§4.2 vs §4.3)                                                                                                                      |
-| 18  | No mention of the ownership 401-vs-403 inconsistency                                       | Added (§2.3)                                                                                                                              |
-| 19  | Security section listed "Prevent XSS" as implemented                                       | `xss-clean` is **commented out** — XSS defence rests on Helmet's CSP. Corrected                                                           |
-| 20  | Documentation section described Postman + docgen                                           | The project serves Swagger UI at `/docs` from `docs/swagger.json`                                                                         |
-| 21  | First half was a feature checklist, second half an endpoint reference                      | Merged into one coherent reference                                                                                                        |
-| 22  | Implementation notes (reverse populate, bcrypt, JWT snippets) mixed into the API reference | Removed — they belong in SYSTEM_DESIGN.md / PROJECT_FLOW.md, not here                                                                     |
+| #   | Issue                                                                                      | Correction                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 7   | Registration documented as accepting `role`                                                | Accepted by the schema but **ignored** by the controller — every account is created as `user`                |
+| 8   | `scholarhipsAvailable` (typo) used in every course example                                 | The model field is **`scholarshipsAvailable`** (plural) — now aligned across Zod validator, model, and docs  |
+| 9   | "Only one bootcamp per publisher" stated as a feature                                      | Accurate, but it **blocks the lifecycle** — flagged in §7.3                                                  |
+| 10  | Radius search marked `@access Private` in the controller comment                           | The route has no `protect` — it is **public**                                                                |
+| 11  | Live JWT in the Authorization header example                                               | Removed. Tokens in docs should not be real                                                                   |
+| 12  | Bootcamp create example used `XSS-CLEAN<script>alert(1)</script>` in the name              | Replaced with a clean value. `xss-clean` was removed from `package.json` and `index.js`                      |
+| 13  | No status codes documented                                                                 | Added throughout (§5.2)                                                                                      |
+| 14  | No error response shapes                                                                   | Added (§5.1, §5.3)                                                                                           |
+| 15  | No pagination defaults or the 50 cap                                                       | Added (§1, §3)                                                                                               |
+| 16  | No mention of CSRF or rate limits                                                          | Added (§2.4, §2.5)                                                                                           |
+| 17  | No mention of the nested-vs-standalone envelope difference                                 | Added (§4.2 vs §4.3)                                                                                         |
+| 18  | No mention of the ownership 401-vs-403 inconsistency                                       | Added (§2.3)                                                                                                 |
+| 19  | Security section listed "Prevent XSS" as implemented                                       | `xss-clean` was removed — XSS defence rests on JSON-only responses, `helmet` 9, and SVG rejection. Corrected |
+| 20  | Documentation section described Postman + docgen                                           | The project serves Swagger UI at `/docs` from `docs/swagger.json`                                            |
+| 21  | First half was a feature checklist, second half an endpoint reference                      | Merged into one coherent reference                                                                           |
+| 22  | Implementation notes (reverse populate, bcrypt, JWT snippets) mixed into the API reference | Removed — they belong in SYSTEM_DESIGN.md / PROJECT_FLOW.md, not here                                        |
 
-### 13.3 Behaviour worth knowing
+### 13.3 Behaviour worth knowing & resolved v2 discrepancies
 
-Verified during this pass, not bugs per se but easy to get wrong:
-
-| Behaviour                                         | Detail                                                                                                                  |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `PUT /bootcamps/:id` is not partial               | The full `bootcampSchema` runs, so `name`, `description`, `address`, `careers` are required even for a one-field change |
-| `PUT /courses/:id` **is** partial                 | Uses `updateCourseSchema`, all fields optional                                                                          |
-| Nested list routes are unpaginated                | `/bootcamps/:id/courses` and `/bootcamps/:id/reviews` return every match                                                |
-| Radius `:distance` is unvalidated                 | A non-numeric value produces `NaN` and an empty result, not a `400`                                                     |
-| Deleting a bootcamp does not remove reviews       | Only courses cascade                                                                                                    |
-| Deleting the last review clears `averageRating`   | `$unset`, so the bootcamp reports no rating rather than a stale one                                                    |
-| Deleting a user leaves their content orphaned     | Bootcamps, courses, and reviews keep a dangling `user` reference                                                        |
-| `POST /users` skips password complexity           | Only `min(6)` — unlike the auth routes                                                                                  |
-| Create status codes are inconsistent              | `201` for bootcamps and users; `200` for courses, reviews, and register                                                 |
-| `photo` default is `"no-photo jpg"`               | Missing `.` before the extension in `BootcampModel.js:77`                                                               |
+| Behaviour                                       | Detail                                                                                                                                               |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT /bootcamps/:id` is not partial             | The full `bootcampSchema` runs, so `name`, `description`, `address`, `careers` are required; `name` re-slugifies and `address` re-geocodes fail-open |
+| `PUT /courses/:id` **is** partial               | Uses `updateCourseSchema`, all fields optional                                                                                                       |
+| Nested list routes are unpaginated              | `/bootcamps/:id/courses` and `/bootcamps/:id/reviews` return every match                                                                             |
+| Radius params are validated                     | `radiusParamsSchema` enforces trimmed `zipcode` (1–20 chars) and finite `distance` (`> 0` and `<= 12500`)                                            |
+| Deleting a bootcamp cascades courses & reviews  | Both `Course` and `Review` documents are removed via `Promise.all`                                                                                   |
+| Deleting the last review clears `averageRating` | `$unset`, so the bootcamp reports no rating rather than a stale one                                                                                  |
+| Deleting a user leaves their content orphaned   | Bootcamps, courses, and reviews keep a dangling `user` reference                                                                                     |
+| `POST /users` skips password complexity         | Only `min(6)` — unlike the auth routes; response strips `password` and reset fields                                                                  |
+| Create status codes                             | `201` for bootcamps, courses, reviews, and users; `200` for `POST /auth/register`                                                                    |
+| Ownership & role errors                         | Consistently return `403` Forbidden                                                                                                                  |
+| `photo` default                                 | Fixed to `"no-photo.jpg"`                                                                                                                            |
+| `scholarshipsAvailable`                         | Aligned (plural) across Zod validator, Mongoose model, and OpenAPI spec                                                                              |
+| `CORS_ORIGIN` & `413` uploads                   | Allowlist configurable via `CORS_ORIGIN`; `express-fileupload` rejects oversized files with `413`; SVGs rejected with `400`                          |
 
 ---
 
-**Document version**: 2.0
+**Document version**: 3.0
 **Last updated**: 2026-12-20
 **Maintained by**: SOURAV ROY
-**Supersedes**: v1 (undated)
+**Supersedes**: v2.0 (2026-12-20)

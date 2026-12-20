@@ -12,7 +12,7 @@ describe("User Routes", () => {
   const adminUser = {
     name: "Admin User",
     email: `admin_${Date.now()}@example.com`,
-    password: "password123",
+    password: "Password123!",
     role: "admin",
   };
 

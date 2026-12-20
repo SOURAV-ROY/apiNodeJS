@@ -1,4 +1,4 @@
-require("colors");
+const chalk = require("chalk");
 const NodeGeocoder = require("node-geocoder");
 
 const options = {
@@ -63,9 +63,11 @@ const geocode = (address) => {
         }
 
         console.warn(
-          `Geocode attempt ${attempt}/${MAX_ATTEMPTS} failed (${
-            error.code || error.status || error.message
-          }) for "${address}" -> retrying`.yellow,
+          chalk.yellow(
+            `Geocode attempt ${attempt}/${MAX_ATTEMPTS} failed (${
+              error.code || error.status || error.message
+            }) for "${address}" -> retrying`,
+          ),
         );
         await sleep(retryDelay(attempt));
         continue;
@@ -80,8 +82,9 @@ const geocode = (address) => {
 
       if (attempt < MAX_ATTEMPTS) {
         console.warn(
-          `Geocode attempt ${attempt}/${MAX_ATTEMPTS} returned no result for "${address}"`
-            .yellow,
+          chalk.yellow(
+            `Geocode attempt ${attempt}/${MAX_ATTEMPTS} returned no result for "${address}"`,
+          ),
         );
         await sleep(retryDelay(attempt));
       }

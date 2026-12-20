@@ -8,22 +8,22 @@ describe("advancedResults Performance & Filter Optimization", () => {
       query: { housing: "true", select: "name,description" },
     };
     res = {};
-    next = jest.fn();
+    next = vi.fn();
 
     const mockQuery = {
-      lean: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      sort: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockReturnThis(),
-      populate: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      then: jest.fn((resolve) => resolve([{ name: "Test Bootcamp" }])),
+      lean: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      then: vi.fn((resolve) => resolve([{ name: "Test Bootcamp" }])),
     };
 
     mockModel = {
-      find: jest.fn().mockReturnValue(mockQuery),
-      countDocuments: jest.fn().mockResolvedValue(1),
+      find: vi.fn().mockReturnValue(mockQuery),
+      countDocuments: vi.fn().mockResolvedValue(1),
     };
   });
 

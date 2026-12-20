@@ -1,5 +1,5 @@
 const express = require("express");
-const expressRateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const {
   register,
   login,
@@ -15,10 +15,11 @@ const {
 const router = express.Router();
 
 // Specific rate limiter for sensitive authentication endpoints (e.g. login & forgot password)
-const forgotPasswordLimiter = expressRateLimit({
+const forgotPasswordLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Limit each IP to 5 requests per windowMs to prevent email bombing / enumeration
-  validate: { trustProxy: false },
+  limit: 5, // Limit each IP to 5 requests per windowMs to prevent email bombing / enumeration
+  standardHeaders: true,
+  legacyHeaders: false,
   message: {
     success: false,
     error:
@@ -27,10 +28,11 @@ const forgotPasswordLimiter = expressRateLimit({
 });
 
 // Rate limiter for login endpoint to mitigate brute-force and credential stuffing attacks
-const loginLimiter = expressRateLimit({
+const loginLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 10, // Limit each IP to 10 login requests per 10 minutes
-  validate: { trustProxy: false },
+  limit: 10, // Limit each IP to 10 login requests per 10 minutes
+  standardHeaders: true,
+  legacyHeaders: false,
   message: {
     success: false,
     error:
@@ -39,10 +41,11 @@ const loginLimiter = expressRateLimit({
 });
 
 // Rate limiter for registration endpoint to mitigate automated account creation spam / DoS
-const registerLimiter = expressRateLimit({
+const registerLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 10, // Limit each IP to 10 registration requests per 10 minutes
-  validate: { trustProxy: false },
+  limit: 10, // Limit each IP to 10 registration requests per 10 minutes
+  standardHeaders: true,
+  legacyHeaders: false,
   message: {
     success: false,
     error:
@@ -50,10 +53,11 @@ const registerLimiter = expressRateLimit({
   },
 });
 
-const resetPasswordLimiter = expressRateLimit({
+const resetPasswordLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Limit each IP to 10 requests per windowMs to prevent reset token brute-forcing
-  validate: { trustProxy: false },
+  limit: 10, // Limit each IP to 10 requests per windowMs to prevent reset token brute-forcing
+  standardHeaders: true,
+  legacyHeaders: false,
   message: {
     success: false,
     error:

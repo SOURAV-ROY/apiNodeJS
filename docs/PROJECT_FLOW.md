@@ -3,8 +3,8 @@
 | Field            | Value                                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | System           | bootcamp-api (`apiNodeJS`)                                                                                                                       |
-| Document version | 2.0                                                                                                                                              |
-| Status           | Draft — lifecycle flows proposed, not yet implemented                                                                                            |
+| Document version | 3.0                                                                                                                                              |
+| Status           | Sections 1–5 updated for implemented production codebase · Sections 6–8 proposed                                                                 |
 | Owner            | SOURAV ROY                                                                                                                                       |
 | Last updated     | 2026-12-20                                                                                                                                       |
 | Companion docs   | [PRODUCT_OVERVIEW.md](./PRODUCT_OVERVIEW.md) · [PRD_BOOTCAMP_LIFECYCLE.md](./PRD_BOOTCAMP_LIFECYCLE.md) · [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) |
@@ -44,28 +44,28 @@ flowchart TD
     Router{"Router match?"}
     Ctrl["Controller — asyncHandler wrapped"]
     EH["errorHandler"]
-    E404["404 — Express default"]
+    E404["404 — JSON { success: false, error: 'Route not found' }"]
 
     subgraph GlobalMW["Global Middleware — runs on every request"]
-        JSON["express.json()"] --> Proxy["trust proxy"]
-        Proxy --> Cookie["cookie-parser"]
-        Cookie --> Log["logger"]
+        Proxy["trust proxy = 1"] --> JSON["express.json()"]
+        JSON --> Cookie["cookie-parser"]
+        Cookie --> Log["requestLogger (skips test)"]
         Log --> Morgan["morgan — dev only"]
-        Morgan --> Upload["fileUpload"]
+        Morgan --> Upload["fileUpload (413 limit)"]
         Upload --> Sanitize["mongoSanitize — body, params, headers, query"]
-        Sanitize --> Helmet["helmet"]
-        Helmet --> Rate["rateLimit — 100 requests / 10 min"]
+        Sanitize --> Helmet["helmet 9"]
+        Helmet --> Rate["rateLimit v8 — 100 requests / 10 min"]
         Rate --> HPP["hpp"]
-        HPP --> CORS["cors"]
+        HPP --> CORS["cors (CORS_ORIGIN allowlist)"]
         CORS --> Session["express-session + connect-mongo"]
         Session --> CSRF["lusca CSRF — non-dev only"]
         CSRF --> Static["express.static('/public')"]
     end
 
     subgraph RouteMW["Per-route middleware — declared in route file"]
-        VParams["validate idSchema — params"] --> Protect["protect — verify JWT"]
-        Protect --> Authz["authorize — check role"]
-        Authz --> VBody["validate bodySchema — body"]
+        VParams["validate idSchema / radiusParamsSchema — params"] --> Protect["protect — jose jwtVerify HS256"]
+        Protect --> Authz["authorize — check role (403)"]
+        Authz --> VBody["validate bodySchema — Zod 4"]
         VBody --> AdvR["advancedResults — list routes only"]
     end
 
@@ -100,23 +100,24 @@ flowchart TD
 
 The order is not arbitrary. Each stage depends on the previous one:
 
-| Order | Middleware          | Why it must be here                                         |
-| ----- | ------------------- | ----------------------------------------------------------- |
-| 1     | `express.json`      | Parses body before anything reads `req.body`                |
-| 2     | `trust proxy`       | Must precede rate limiting so `req.ip` is the real client   |
-| 3     | `cookieParser`      | Populates `req.cookies` before session and `protect`        |
-| 4     | `logger` / `morgan` | Logs the parsed request                                     |
-| 5     | `fileUpload`        | Populates `req.files` before sanitisation inspects the body |
-| 6     | `mongoSanitize`     | Strips `$` operators before any query is built              |
-| 7     | `helmet`            | Headers set before any response can be sent                 |
-| 8     | `rateLimit`         | After proxy trust so the key is correct                     |
-| 9     | `hpp`               | Deduplicates query arrays before routes read `req.query`    |
-| 10    | `cors`              | Must precede routes to answer preflight `OPTIONS`           |
-| 11    | `session`           | Needs cookies parsed; must precede CSRF                     |
-| 12    | `lusca.csrf`        | Needs session; must precede any mutating route              |
-| 13    | `express.static`    | Serves `/public` before routers claim paths                 |
-| 14    | Routers             | Matched in mount order                                      |
-| 15    | `errorHandler`      | Last — four-arity `(err, req, res, next)`                   |
+| Order | Middleware                 | Why it must be here                                      |
+| ----- | -------------------------- | -------------------------------------------------------- |
+| 1     | `trust proxy = 1`          | Trusts one proxy hop so `req.ip` is the real client      |
+| 2     | `express.json`             | Parses body before anything reads `req.body`             |
+| 3     | `cookieParser`             | Populates `req.cookies` before session and `protect`     |
+| 4     | `requestLogger` / `morgan` | Structured JSON request log (skips `test`); `morgan` dev |
+| 5     | `fileUpload`               | Bounded upload parser (`413` above `MAX_FILE_UPLOAD`)    |
+| 6     | `mongoSanitize`            | Strips `$` operators before any query is built           |
+| 7     | `helmet` 9                 | Security headers set before any response can be sent     |
+| 8     | `rateLimit` v8             | Uses default `req.ip` key (100 req / 10 min)             |
+| 9     | `hpp`                      | Deduplicates query arrays before routes read `req.query` |
+| 10    | `cors`                     | `CORS_ORIGIN` allowlist; answers preflight `OPTIONS`     |
+| 11    | `session`                  | Needs cookies parsed; must precede CSRF                  |
+| 12    | `lusca.csrf`               | Needs session; must precede any mutating route           |
+| 13    | `express.static`           | Serves `/public` before routers claim paths              |
+| 14    | `/health` & `requireDb`    | Root `/health` skips DB; `/api/v1/*` ensures cached DB   |
+| 15    | Routers + JSON 404         | Matched in mount order; unmatched → JSON `404`           |
+| 16    | `errorHandler`             | Last — four-arity `(err, req, res, next)` (no `stack`)   |
 
 ### 1.3 Per-route middleware order
 
@@ -155,9 +156,10 @@ sequenceDiagram
     V->>AR: pass
     AR->>AR: copy req.query, strip select/sort/page/limit
     AR->>AR: mongoSanitize.sanitize(reqQuery)
-    AR->>AR: gt|gte|lt|lte|in → $gt|$gte|$lt|$lte|$in
-    AR->>AR: apply .select(), .sort(), .skip(), .limit(≤50)
-    AR->>AR: .lean() — plain objects, no hydration
+    AR->>AR: transformFilterOperators (nested keys only, never mutates strings)
+    AR->>AR: sanitize select (block + tokens & password/reset fields)
+    AR->>AR: apply .select(), .sort(), .skip(), .limit(1..50)
+    AR->>AR: single .lean() — plain objects, no hydration
     par concurrent
         AR->>DB: countDocuments(parsedQuery)
     and
@@ -181,14 +183,18 @@ flowchart TD
     D -->|CastError| E[404 Resource Not Found]
     D -->|11000 duplicate key| F[400 Duplicate field value entered]
     D -->|ValidationError| G[400 field messages array]
+    D -->|JSON SyntaxError| S[400 Invalid JSON payload]
+    D -->|413 / entity.too.large| L[413 Payload too large]
     D -->|ErrorResponse| H[its own statusCode]
     D -->|other| I[500 Server error]
     E --> J[console.error structured JSON log]
     F --> J
     G --> J
+    S --> J
+    L --> J
     H --> J
     I --> J
-    J --> K["res.status(code).json({ success: false, error, source })"]
+    J --> K["res.status(code).json({ success: false, error, source? })"]
 ```
 
 The structured log includes `timestamp`, `level`, `message`, `name`, `code`, `stack`, `path`, `method`, `ip`, `source`, and `validationErrors` — shaped for Elastic APM / Grafana ingestion.
@@ -216,11 +222,11 @@ sequenceDiagram
     alt no token
         A-->>C: 401 Not Authorized
     else token present
-        A->>A: jwt.verify(token, JWT_SECRET)
+        A->>A: jwtVerify(token, secret, { algorithms: ["HS256"] }) (jose)
         alt invalid / expired
             A-->>C: 401 Not Authorized
         else valid
-            A->>DB: User.findById(decoded.id).lean()
+            A->>DB: User.findById(payload.id).lean()
             alt user not found
                 A-->>C: 401 — defense against orphaned JWTs
             else found
@@ -245,42 +251,35 @@ Two deliberate defences: the token is verified **before** the database hit, and 
 
 ### 2.1 Registered in `index.js`
 
-| Middleware         | Config                                                     | Notes                                                |
-| ------------------ | ---------------------------------------------------------- | ---------------------------------------------------- |
-| `express.json`     | default                                                    | Body parsing                                         |
-| `trust proxy`      | `true`                                                     | Real client IP behind proxies                        |
-| `cookieParser`     | —                                                          | Populates `req.cookies`                              |
-| `logger`           | —                                                          | Coloured console line per request                    |
-| `morgan`           | `"short"`                                                  | `development` only                                   |
-| `fileUpload`       | default                                                    | Populates `req.files`                                |
-| `mongoSanitize`    | in-place on `body`, `params`, `headers`, `query`           | Express 5 compatible — mutates rather than reassigns |
-| `helmet`           | default                                                    | Security headers                                     |
-| `expressRateLimit` | 100 req / 10 min                                           | Keyed on `req.ip` + `x-forwarded-for`                |
-| `hpp`              | default                                                    | Query pollution                                      |
-| `cors`             | default — **all origins**                                  | Should be restricted                                 |
-| `express-session`  | `resave: false`, `saveUninitialized: false`, 14-day cookie | `connect-mongo` store outside test                   |
-| `lusca.csrf`       | —                                                          | Skipped in `development`                             |
-| `express.static`   | `/public`                                                  | Static assets                                        |
+| Middleware        | Config                                                     | Notes                                                |
+| ----------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
+| `trust proxy`     | `1`                                                        | Trusts one proxy hop safely behind Vercel            |
+| `express.json`    | default                                                    | Body parsing                                         |
+| `cookieParser`    | —                                                          | Populates `req.cookies`                              |
+| `requestLogger`   | structured JSON, redacted, skips `test`                    | Single log line per request (`finish`/`close` guard) |
+| `morgan`          | `"short"`                                                  | `development` only                                   |
+| `fileUpload`      | `limits.fileSize: MAX_FILE_UPLOAD \|\| 1_000_000`, `413`   | Bounded uploads (`abortOnLimit: true`)               |
+| `mongoSanitize`   | in-place on `body`, `params`, `headers`, `query`           | Express 5 compatible — mutates rather than reassigns |
+| `helmet` 9        | default                                                    | Security headers                                     |
+| `rateLimit` v8    | 100 req / 10 min (`standardHeaders: true`)                 | Default `req.ip` key (no XFF bypass)                 |
+| `hpp`             | default                                                    | Query pollution                                      |
+| `cors`            | `CORS_ORIGIN` allowlist, `credentials: true`               | No-`Origin` allowed; prod unset denies browsers      |
+| `express-session` | `resave: false`, `saveUninitialized: false`, 14-day cookie | `connect-mongo` store outside test                   |
+| `lusca.csrf`      | —                                                          | Skipped in `development`                             |
+| `express.static`  | `/public`                                                  | Static assets                                        |
 
-### 2.2 Exported from `middleware/index.js`
+### 2.2 Exported from `middleware/index.js` (explicit named exports)
 
-| Export            | Source               | Purpose                                                  |
-| ----------------- | -------------------- | -------------------------------------------------------- |
-| `protect`         | `auth.js`            | JWT verification + user load                             |
-| `authorize`       | `auth.js`            | Role gate, returns 403                                   |
-| `advancedResults` | `advancedResults.js` | Filter/select/sort/paginate for lists                    |
-| `validate`        | `validate.js`        | Joi, `abortEarly: false`, builds `{ path: message }` map |
-| `asyncHandler`    | `async.js`           | Forwards async rejections to `next`                      |
-| `errorHandler`    | `error.js`           | Central error translation + structured log               |
-| `logger`          | `logger.js`          | Request console log                                      |
-
-### 2.3 Present but not wired
-
-| Module                        | Status                                                                                                                                                                                               |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `middleware/requestLogger.js` | **Not imported anywhere.** Structured JSON request logger with sensitive-field redaction, timing, and status-based log levels. Exists but is dead code — `index.js` uses the simple `logger` instead |
-
-Worth deciding: either wire it in (it is strictly better than `logger` for observability) or delete it. See §11.
+| Export            | Source               | Purpose                                                |
+| ----------------- | -------------------- | ------------------------------------------------------ |
+| `protect`         | `auth.js`            | `jose` HS256 JWT verification + user load              |
+| `authorize`       | `auth.js`            | Role gate, returns `403`                               |
+| `advancedResults` | `advancedResults.js` | Safe filter/select/sort/paginate for lists             |
+| `validate`        | `validate.js`        | Zod 4 `safeParse`, builds `{ path: message }` map      |
+| `asyncHandler`    | `async.js`           | Returns Promise and forwards rejections to `next`      |
+| `errorHandler`    | `error.js`           | Central error translation + JSON log (no `stack` leak) |
+| `requestLogger`   | `requestLogger.js`   | Structured JSON request log (**wired in `index.js`**)  |
+| `logger`          | `logger.js`          | Legacy `chalk` console logger (exported, not mounted)  |
 
 ---
 
@@ -308,34 +307,34 @@ graph LR
 
 ### 3.2 Endpoint map
 
-| Method              | Path                                   | Auth             | Middleware chain                                                | Controller                                    |
-| ------------------- | -------------------------------------- | ---------------- | --------------------------------------------------------------- | --------------------------------------------- |
-| GET                 | `/bootcamps`                           | public           | `validate(query)` → `advancedResults(Bootcamp, "courses")`      | `getBootcamps`                                |
-| POST                | `/bootcamps`                           | admin, publisher | `protect` → `authorize` → `validate(body)`                      | `creteBootcamp`                               |
-| GET                 | `/bootcamps/:id`                       | public           | `validate(params)`                                              | `getBootcamp`                                 |
-| PUT                 | `/bootcamps/:id`                       | admin, publisher | `protect` → `authorize` → `validate(params)` → `validate(body)` | `updateBootcamp`                              |
-| DELETE              | `/bootcamps/:id`                       | admin, publisher | `protect` → `authorize` → `validate(params)`                    | `deleteBootcamp`                              |
-| GET                 | `/bootcamps/radius/:zipcode/:distance` | public           | `validate(query)`                                               | `getBootcampsInRadius`                        |
-| PUT                 | `/bootcamps/:id/photo`                 | admin, publisher | `protect` → `authorize` → `validate(params)`                    | `bootcampPhotoUpload`                         |
-| GET                 | `/bootcamps/:bootcampId/courses`       | public           | `validate(query)` → `advancedResults(Course, "bootcamp")`       | `getCourses`                                  |
-| POST                | `/bootcamps/:bootcampId/courses`       | admin, publisher | `protect` → `authorize` → `validate(body)`                      | `createCourse`                                |
-| GET                 | `/courses`                             | public           | `validate(query)` → `advancedResults`                           | `getCourses`                                  |
-| GET/PUT/DELETE      | `/courses/:id`                         | mixed            | `protect` → `authorize` → `validate`                            | `getCourse` / `updateCourse` / `deleteCourse` |
-| GET                 | `/bootcamps/:bootcampId/reviews`       | public           | `validate(query)` → `advancedResults(Review, bootcamp)`         | `getReviews`                                  |
-| POST                | `/bootcamps/:bootcampId/reviews`       | admin, user      | `protect` → `authorize` → `validate(body)`                      | `addReview`                                   |
-| GET                 | `/reviews`                             | public           | `validate(query)` → `advancedResults`                           | `getReviews`                                  |
-| GET                 | `/reviews/:id`                         | public           | `validate(params)`                                              | `getReview`                                   |
-| PUT/DELETE          | `/reviews/:id`                         | user, admin      | `protect` → `authorize` → `validate`                            | `updateReview` / `deleteReview`               |
-| POST                | `/auth/register`                       | public           | `registerLimiter` (10/10min) → `validate`                       | `register`                                    |
-| POST                | `/auth/login`                          | public           | `loginLimiter` (10/10min) → `validate`                          | `login`                                       |
-| GET                 | `/auth/logout`                         | public           | —                                                               | `logout`                                      |
-| GET                 | `/auth/csrf-token`                     | public           | —                                                               | `getCsrfToken`                                |
-| GET                 | `/auth/me`                             | any              | `protect`                                                       | `getMe`                                       |
-| PUT                 | `/auth/updatedetails`                  | any              | `protect` → `validate`                                          | `updateDetails`                               |
-| PUT                 | `/auth/updatepassword`                 | any              | `protect` → `validate`                                          | `updatePassword`                              |
-| POST                | `/auth/forgotpassword`                 | public           | `forgotPasswordLimiter` (5/15min) → `validate`                  | `forgotPassword`                              |
-| PUT                 | `/auth/resetpassword/:resettoken`      | public           | `resetPasswordLimiter` (10/15min) → `validate`                  | `resetPassword`                               |
-| GET/POST/PUT/DELETE | `/users/*`                             | admin            | `protect` → `authorize("admin")` → `validate`                   | `usersController.*`                           |
+| Method              | Path                                   | Auth             | Middleware chain                                                   | Controller                                    |
+| ------------------- | -------------------------------------- | ---------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| GET                 | `/bootcamps`                           | public           | `validate(query)` → `advancedResults(Bootcamp, "courses")`         | `getBootcamps`                                |
+| POST                | `/bootcamps`                           | admin, publisher | `protect` → `authorize` → `validate(body)`                         | `creteBootcamp`                               |
+| GET                 | `/bootcamps/:id`                       | public           | `validate(params)`                                                 | `getBootcamp`                                 |
+| PUT                 | `/bootcamps/:id`                       | admin, publisher | `protect` → `authorize` → `validate(params)` → `validate(body)`    | `updateBootcamp`                              |
+| DELETE              | `/bootcamps/:id`                       | admin, publisher | `protect` → `authorize` → `validate(params)`                       | `deleteBootcamp`                              |
+| GET                 | `/bootcamps/radius/:zipcode/:distance` | public           | `validate(radiusParamsSchema, "params")` → `validate(querySchema)` | `getBootcampsInRadius`                        |
+| PUT                 | `/bootcamps/:id/photo`                 | admin, publisher | `protect` → `authorize` → `validate(params)`                       | `bootcampPhotoUpload`                         |
+| GET                 | `/bootcamps/:bootcampId/courses`       | public           | `validate(query)` → `advancedResults(Course, "bootcamp")`          | `getCourses`                                  |
+| POST                | `/bootcamps/:bootcampId/courses`       | admin, publisher | `protect` → `authorize` → `validate(body)`                         | `addCourse`                                   |
+| GET                 | `/courses`                             | public           | `validate(query)` → `advancedResults`                              | `getCourses`                                  |
+| GET/PUT/DELETE      | `/courses/:id`                         | mixed            | `protect` → `authorize` → `validate`                               | `getCourse` / `updateCourse` / `deleteCourse` |
+| GET                 | `/bootcamps/:bootcampId/reviews`       | public           | `validate(query)` → `advancedResults(Review, bootcamp)`            | `getReviews`                                  |
+| POST                | `/bootcamps/:bootcampId/reviews`       | admin, user      | `protect` → `authorize` → `validate(body)`                         | `addReview`                                   |
+| GET                 | `/reviews`                             | public           | `validate(query)` → `advancedResults`                              | `getReviews`                                  |
+| GET                 | `/reviews/:id`                         | public           | `validate(params)`                                                 | `getReview`                                   |
+| PUT/DELETE          | `/reviews/:id`                         | user, admin      | `protect` → `authorize` → `validate`                               | `updateReview` / `deleteReview`               |
+| POST                | `/auth/register`                       | public           | `registerLimiter` (10/10min) → `validate`                          | `register`                                    |
+| POST                | `/auth/login`                          | public           | `loginLimiter` (10/10min) → `validate`                             | `login`                                       |
+| GET                 | `/auth/logout`                         | public           | —                                                                  | `logout`                                      |
+| GET                 | `/auth/csrf-token`                     | public           | —                                                                  | `getCsrfToken`                                |
+| GET                 | `/auth/me`                             | any              | `protect`                                                          | `getMe`                                       |
+| PUT                 | `/auth/updatedetails`                  | any              | `protect` → `validate`                                             | `updateDetails`                               |
+| PUT                 | `/auth/updatepassword`                 | any              | `protect` → `validate`                                             | `updatePassword`                              |
+| POST                | `/auth/forgotpassword`                 | public           | `forgotPasswordLimiter` (5/15min) → `validate`                     | `forgotPassword`                              |
+| PUT                 | `/auth/resetpassword/:resettoken`      | public           | `resetPasswordLimiter` (10/15min) → `validate`                     | `resetPassword`                               |
+| GET/POST/PUT/DELETE | `/users/*`                             | admin            | `protect` → `authorize("admin")` → `validate`                      | `usersController.*`                           |
 
 ### 3.3 Barrel export chain
 
@@ -345,16 +344,16 @@ Each layer re-exports through an index file. **A new module is invisible until i
 flowchart LR
     M[models/*.js] --> MI[models/index.js]
     MI -->|named exports| C[controllers/*.js]
-    C --> CI[controllers/index.js — spread]
+    C --> CI[controllers/index.js — explicit named exports]
     CI --> R[routes/*.js]
     R --> RI[routes/index.js]
     RI --> I[index.js — app.use]
-    MW[middleware/*.js] --> MWI[middleware/index.js — spread auth]
+    MW[middleware/*.js] --> MWI[middleware/index.js — explicit named exports]
     V[utils/validators/*.js] --> VI[utils/validators/index.js]
     U[utils/*.js] --> UI[utils/index.js]
 ```
 
-`controllers/index.js` uses object spread, producing a **flat namespace**. Two controllers exporting the same function name would silently collide — the later spread wins. `middleware/index.js` does the same for `auth.js`. Worth watching when adding lifecycle controllers.
+All six barrel files now use explicit named or namespaced exports (object spreads in `controllers/index.js` and `middleware/index.js` were replaced).
 
 ---
 
@@ -377,12 +376,13 @@ erDiagram
         string resetPasswordToken "SHA-256 hashed"
         date resetPasswordExpire "10 min"
         date createdAt
+        date updatedAt
     }
 
     Bootcamp {
         ObjectId _id PK
         string name
-        string slug UK "auto-generated"
+        string slug "indexed, auto-generated"
         string description
         string website
         string phone
@@ -408,7 +408,7 @@ erDiagram
         string weeks
         number tuition
         string minimumSkill
-        boolean scholarshipAvailable
+        boolean scholarshipsAvailable
         ObjectId bootcamp FK "required"
         ObjectId user FK
         date createdAt
@@ -427,12 +427,12 @@ erDiagram
 
 ### 4.1 Model behaviours
 
-| Model      | Hooks                                                         | Virtuals                     | Cascade                                | Indexes                            |
-| ---------- | ------------------------------------------------------------- | ---------------------------- | -------------------------------------- | ---------------------------------- |
-| `User`     | `pre("save")` — bcrypt hash when password changed             | —                            | —                                      | `email` unique                     |
-| `Bootcamp` | `pre("save")` — slugify name; geocode address into `location` | `courses` (reverse populate) | `pre("deleteOne")` removes its courses | `location` 2dsphere; `user`        |
-| `Course`   | `post("save")` + `post("deleteOne")` — recalculate `averageCost` | —                         | removed with parent bootcamp           | `bootcamp`; `user`                 |
-| `Review`   | `post("save")` + `post("deleteOne")` — recalculate `averageRating` | —                       | —                                      | `(bootcamp, user)` **unique**      |
+| Model      | Hooks                                                                                       | Virtuals                     | Cascade                                          | Indexes                             |
+| ---------- | ------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------ | ----------------------------------- |
+| `User`     | `pre("save")` — `bcryptjs` 3 hash when password changed; `jose` `async getSignedJwtToken()` | —                            | —                                                | `email` unique; `timestamps: true`  |
+| `Bootcamp` | `pre("save")` — guarded slugify; fail-open geocode                                          | `courses` (reverse populate) | `pre("deleteOne")` removes **courses & reviews** | `location` 2dsphere; `slug`; `user` |
+| `Course`   | `post("save")` + `post("deleteOne")` — recalculate `averageCost`                            | —                            | removed with parent bootcamp                     | `bootcamp`; `user`                  |
+| `Review`   | `post("save")` + `post("deleteOne")` — recalculate `averageRating`                          | —                            | removed with parent bootcamp                     | `(bootcamp, user)` **unique**       |
 
 The `(bootcamp, user)` unique index is what enforces one review per user per bootcamp at the database level rather than in application code.
 
@@ -463,31 +463,31 @@ All handlers are wrapped in `asyncHandler`, so none contains a `try/catch` — r
 
 ### 5.2 Validators
 
-One Joi schema per resource in `utils/validators/`, re-exported through `utils/validators/index.js`:
+One **Zod 4** schema per resource in `utils/validators/`, re-exported through `utils/validators/index.js`:
 
 | Validator           | Exports                                                                                                                       |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `commonValidator`   | `idSchema` (24-char hex), `querySchema` (`.unknown(true)` for filters)                                                        |
+| `commonValidator`   | `idSchema` (24-char hex), `querySchema` (`z.looseObject` + `z.coerce`), `radiusParamsSchema`                                  |
 | `authValidator`     | `registerSchema`, `loginSchema`, `forgotPasswordSchema`, `resetPasswordSchema`, `updateDetailsSchema`, `updatePasswordSchema` |
-| `bootcampValidator` | `bootcampSchema`                                                                                                              |
-| `courseValidator`   | course schemas                                                                                                                |
+| `bootcampValidator` | `bootcampSchema` (`http:`/`https:` URL check)                                                                                 |
+| `courseValidator`   | `createCourseSchema`, `updateCourseSchema` (`scholarshipsAvailable`)                                                          |
 | `reviewValidator`   | `createReviewSchema`, `updateReviewSchema`                                                                                    |
-| `userValidator`     | user schemas                                                                                                                  |
+| `userValidator`     | `createUserSchema`, `updateUserSchema`                                                                                        |
 
-> `querySchema` allows unknown keys so clients can filter on any field. That is correct for reads and **must not** be copied into write schemas — it would reopen mass assignment.
+> `querySchema` uses `z.looseObject` so clients can filter on any field. That is correct for reads; write controllers explicitly whitelist allowed fields.
 
 ### 5.3 Utilities
 
-| Utility         | Purpose                                                            |
-| --------------- | ------------------------------------------------------------------ |
-| `ErrorResponse` | `ErrorResponse(message, statusCode, errors = null, source = null)` |
-| `geocoder`      | `node-geocoder` wrapper; stubbed in test seeding                   |
-| `sendMail`      | Nodemailer transport                                               |
-| `utils/csrf/`   | Standalone CSRF reproduction and verification scripts              |
+| Utility         | Purpose                                                                    |
+| --------------- | -------------------------------------------------------------------------- |
+| `ErrorResponse` | `ErrorResponse(message, statusCode, errors = null, source = null)`         |
+| `geocoder`      | `node-geocoder` wrapper (`chalk`); stubbed in test seeding                 |
+| `sendMail`      | Nodemailer 10 transport (numeric `port`, `secure: port === 465`, timeouts) |
+| `utils/csrf/`   | Standalone CSRF scripts and `verify_csrf.test.js` (run by Vitest)          |
 
 ### 5.4 Database connection
 
-`db/db.js` sets `strictQuery: false` and `strictPopulate: false`, then connects to `MONGO_URI` — or `MONGO_URI_TEST` (default `mongodb://127.0.0.1:27017/bnodeapi_test`) when `NODE_ENV === "test"`. Connection failure calls `process.exit(1)`. The connection is skipped entirely when `NODE_ENV === "test"`, letting each suite manage its own.
+`db/db.js` sets `strictQuery: false` and `strictPopulate: false`, caches `{ conn, promise, url }` on `global.__mongooseConn` for Vercel serverless reuse, then connects to `MONGO_URI` — or `MONGO_URI_TEST` (default `mongodb://127.0.0.1:27017/bnodeapi_test`) when `NODE_ENV === "test"`. Errors are rethrown (no `process.exit(1)`). Eager connection is skipped when `NODE_ENV === "test"`, and `requireDb` ensures connectivity lazily on `/api/v1/*` routes outside tests.
 
 ---
 
@@ -855,11 +855,11 @@ Fixtures should include at least one student per stage, so every gate and every 
 
 ### 10.1 Current setup
 
-Jest 30 + Supertest 7. `jest.config.js` sets `testEnvironment: "node"`, `verbose: true`, `forceExit: true`. `setupFilesAfterEnv` is present but **commented out** — there is no global setup file, so each suite handles its own connection and fixtures.
+**Vitest 5.1.2** + Supertest 7 (`vitest.config.mjs` sets `environment: "node"`, `globals: true`, `fileParallelism: false`, `globalSetup: ["./tests/globalSetup.mjs"]`, `testTimeout: 30000`, `hookTimeout: 30000`). Jest and Babel were removed.
 
-Roughly 80 suites in `tests/`, weighted heavily toward security and optimisation regressions: mass assignment, path traversal, photo extension allowlist, mongo sanitisation, ownership checks, `.lean()` usage, rate limiting, session store, cookie security.
+**80/80 test files (79 in `tests/` + `utils/csrf/verify_csrf.test.js`), 255/255 tests passing** (`73.05s`), including 3 new production/security suites (`production_security`, `auth_jose_and_validators`, `models_controllers_production`).
 
-`npm test` runs `jest --detectOpenHandles`.
+`npm test` runs `vitest run` (`npm run test:watch` runs `vitest`). `tests/globalSetup.mjs` respects `MONGO_URI_TEST` (CI `services: mongo:8`) and falls back to `mongodb-memory-server@12.1.0` locally. `tests/helpers/cjsMock.js` supports CommonJS mocking under Vitest 5.
 
 ### 10.2 Lifecycle test flow **[PROPOSED]**
 
@@ -893,34 +893,24 @@ Integration tests need a **replica set** — a standalone `mongod` rejects trans
 
 The previous version of this document contained several inaccuracies. Corrected here:
 
-| #   | v1 claim                                         | Reality                                                                                                         |
-| --- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| 1   | Security middleware runs **before** body parsers | `express.json` and `cookieParser` run **first**; sanitisation, helmet, rate limiting, HPP, and CORS come after  |
-| 2   | `xss-clean` protects the app                     | `xss-clean` is **commented out** in `index.js` — incompatible with Express 5. XSS defence rests on Helmet's CSP |
-| 3   | `role` is `"user\|publisher"`                    | Three roles: `user`, `publisher`, `admin` (`models/UserModel.js:19-23`)                                         |
-| 4   | Auth middleware is a global pipeline stage       | `protect` and `authorize` are **per-route**, declared in each route file                                        |
-| 5   | Session, CSRF, and file upload omitted           | All three are registered globally and materially affect flow                                                    |
-| 6   | `Course` has no `user` field                     | `Course.user` exists alongside `bootcamp`                                                                       |
-| 7   | `Review` rating unconstrained                    | `rating` is 1–10, with a unique `(bootcamp, user)` index                                                        |
-| 8   | No mention of `requestLogger.js`                 | It exists, is fully written, and is **not wired in** — see §2.3                                                 |
+| #   | v1 claim                                         | Reality                                                                                                                                   |
+| --- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Security middleware runs **before** body parsers | `express.json` and `cookieParser` run **first**; sanitisation, helmet, rate limiting, HPP, and CORS come after                            |
+| 2   | `xss-clean` protects the app                     | `xss-clean` was **removed** (incompatible with Express 5). XSS defence rests on JSON-only responses, `helmet` 9, and SVG upload rejection |
+| 3   | `role` is `"user\|publisher"`                    | Three roles: `user`, `publisher`, `admin` (`models/UserModel.js:19-23`)                                                                   |
+| 4   | Auth middleware is a global pipeline stage       | `protect` and `authorize` are **per-route**, declared in each route file                                                                  |
+| 5   | Session, CSRF, and file upload omitted           | All three are registered globally and materially affect flow                                                                              |
+| 6   | `Course` has no `user` field                     | `Course.user` exists alongside `bootcamp`                                                                                                 |
+| 7   | `Review` rating unconstrained                    | `rating` is 1–10, with a unique `(bootcamp, user)` index                                                                                  |
+| 8   | No mention of `requestLogger.js`                 | It is now **wired in `index.js`** (with double-fire fix, header redaction, and `test` skip) — see §2.2                                    |
 
-### 11.1 Issues noticed while tracing the flow
+### 11.1 Issues noticed while tracing the flow — status
 
-Not blocking, but worth fixing before the lifecycle adds load:
-
-| Issue                                                 | Location                                   | Impact                                                                                                             |
-| ----------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `console.log(decoded)` on every authenticated request | `middleware/auth.js`                       | Logs the decoded JWT payload — user ID and expiry — to stdout on every request. Noise plus avoidable data exposure |
-| `requestLogger.js` unused                             | `middleware/`                              | A better logger than the one in use, sitting idle                                                                  |
-| `console.log(fields)` in the select path              | `middleware/advancedResults.js`            | Logs on every list request using `?select=`                                                                        |
-| `cors()` with no origin restriction                   | `index.js`                                 | Every origin allowed — should be restricted before lifecycle data is exposed                                       |
-| Rate-limit key includes `x-forwarded-for`             | `index.js`                                 | Spoofable. `trust proxy` already makes `req.ip` correct, so the header term only weakens the key                   |
-| Flat controller namespace                             | `controllers/index.js`                     | Spread exports collide silently if two controllers share a function name                                           |
-| Six stacked duplicate optimisation comments           | `controllers/bootcampsController.js:49-54` | Same comment repeated six times above one `.select("_id").lean()`                                                  |
+All seven issues flagged in v2 (`console.log(decoded)` in `middleware/auth.js`, unused `requestLogger.js`, `console.log(fields)` in `middleware/advancedResults.js`, open `cors()`, spoofable `x-forwarded-for` rate-limit key, spread exports in `controllers/index.js`, and repeated comments in `controllers/bootcampsController.js`) have been **resolved** in the current production codebase.
 
 ---
 
-**Document version**: 2.0
+**Document version**: 3.0
 **Last updated**: 2026-12-20
 **Maintained by**: SOURAV ROY
-**Supersedes**: v1 (undated)
+**Supersedes**: v2.0 (2026-12-20)

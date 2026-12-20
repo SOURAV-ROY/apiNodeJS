@@ -1,26 +1,29 @@
-const { updateBootcamp, bootcampPhotoUpload } = require("../controllers/bootcampsController");
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../middleware", () => ({
+  asyncHandler: (fn) => (req, res, next) => fn(req, res, next),
+}));
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Course: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Review: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
+const {
+  updateBootcamp,
+  bootcampPhotoUpload,
+} = require("../controllers/bootcampsController");
 const { updateCourse } = require("../controllers/coursesController");
 const { updateReview } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
-
-jest.mock("../middleware", () => ({
-  asyncHandler: (fn) => (req, res, next) => fn(req, res, next),
-}));
-
-jest.mock("../models", () => ({
-  Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
 
 describe("Update Controllers - Mongoose .select('user').lean() Optimization", () => {
   let req, res, next;
@@ -32,20 +35,20 @@ describe("Update Controllers - Mongoose .select('user').lean() Optimization", ()
       body: { name: "Updated Name" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   describe("updateBootcamp", () => {
     it("should chain .select('user').lean() on Bootcamp.findById query", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "123456789012345678901234",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Bootcamp.findById.mockReturnValue({ select: mockSelect });
       Bootcamp.findByIdAndUpdate.mockResolvedValue({
         _id: "123456789012345678901234",
@@ -54,7 +57,9 @@ describe("Update Controllers - Mongoose .select('user').lean() Optimization", ()
 
       await updateBootcamp(req, res, next);
 
-      expect(Bootcamp.findById).toHaveBeenCalledWith("123456789012345678901234");
+      expect(Bootcamp.findById).toHaveBeenCalledWith(
+        "123456789012345678901234",
+      );
       expect(mockSelect).toHaveBeenCalledWith("user");
       expect(mockLean).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);
@@ -63,11 +68,11 @@ describe("Update Controllers - Mongoose .select('user').lean() Optimization", ()
 
   describe("updateCourse", () => {
     it("should chain .select('user').lean() on Course.findById query", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "123456789012345678901234",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Course.findById.mockReturnValue({ select: mockSelect });
       Course.findByIdAndUpdate.mockResolvedValue({
         _id: "123456789012345678901234",
@@ -85,11 +90,11 @@ describe("Update Controllers - Mongoose .select('user').lean() Optimization", ()
 
   describe("updateReview", () => {
     it("should chain .select('user').lean() on Review.findById query", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "123456789012345678901234",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Review.findById.mockReturnValue({ select: mockSelect });
       Review.findByIdAndUpdate.mockResolvedValue({
         _id: "123456789012345678901234",
@@ -107,11 +112,11 @@ describe("Update Controllers - Mongoose .select('user').lean() Optimization", ()
 
   describe("bootcampPhotoUpload", () => {
     it("should chain .select('user').lean() on Bootcamp.findById query", async () => {
-      const mockLean = jest.fn().mockResolvedValue({
+      const mockLean = vi.fn().mockResolvedValue({
         _id: "123456789012345678901234",
         user: "user123",
       });
-      const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+      const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
       Bootcamp.findById.mockReturnValue({ select: mockSelect });
 
       req.files = {
@@ -119,13 +124,15 @@ describe("Update Controllers - Mongoose .select('user').lean() Optimization", ()
           name: "photo.jpg",
           mimetype: "image/jpeg",
           size: 500000,
-          mv: jest.fn().mockImplementation((path, cb) => cb(null)),
+          mv: vi.fn().mockResolvedValue(undefined),
         },
       };
 
       await bootcampPhotoUpload(req, res, next);
 
-      expect(Bootcamp.findById).toHaveBeenCalledWith("123456789012345678901234");
+      expect(Bootcamp.findById).toHaveBeenCalledWith(
+        "123456789012345678901234",
+      );
       expect(mockSelect).toHaveBeenCalledWith("user");
       expect(mockLean).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);

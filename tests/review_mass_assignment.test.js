@@ -1,16 +1,17 @@
-const { addReview, updateReview } = require("../controllers/reviewsController");
-const { Review, Bootcamp } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-    create: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+    create: vi.fn(),
   },
   Bootcamp: {
-    findById: jest.fn(),
+    findById: vi.fn(),
   },
 }));
+
+const { addReview, updateReview } = require("../controllers/reviewsController");
+const { Review, Bootcamp } = require("../models");
 
 describe("Review Controller - Mass Assignment Security", () => {
   it("should strip user and bootcamp fields from req.body when updating a review", async () => {
@@ -24,8 +25,8 @@ describe("Review Controller - Mass Assignment Security", () => {
     };
 
     Review.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(mockReview),
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(mockReview),
       }),
     });
     Review.findByIdAndUpdate.mockResolvedValue({
@@ -44,10 +45,10 @@ describe("Review Controller - Mass Assignment Security", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -64,8 +65,8 @@ describe("Review Controller - Mass Assignment Security", () => {
   });
 
   it("should force req.body.user to req.user.id and req.body.bootcamp to req.params.bootcampId when creating a review", async () => {
-    const mockLean = jest.fn().mockResolvedValue({ _id: "bootcamp123" });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockLean = vi.fn().mockResolvedValue({ _id: "bootcamp123" });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
     Review.create.mockResolvedValue({
       _id: "review123",
@@ -89,10 +90,10 @@ describe("Review Controller - Mass Assignment Security", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -107,6 +108,6 @@ describe("Review Controller - Mass Assignment Security", () => {
       user: "user123",
       bootcamp: "bootcamp123",
     });
-    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.status).toHaveBeenCalledWith(201);
   });
 });

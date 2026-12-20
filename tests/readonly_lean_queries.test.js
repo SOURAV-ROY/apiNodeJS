@@ -1,18 +1,19 @@
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Course: {
-    find: jest.fn(),
-    findById: jest.fn(),
+    find: vi.fn(),
+    findById: vi.fn(),
   },
   Review: {
-    find: jest.fn(),
-    findById: jest.fn(),
+    find: vi.fn(),
+    findById: vi.fn(),
   },
   Bootcamp: {
-    find: jest.fn(),
-    findById: jest.fn(),
+    find: vi.fn(),
+    findById: vi.fn(),
   },
   User: {
-    findById: jest.fn(),
+    findById: vi.fn(),
   },
 }));
 
@@ -31,18 +32,18 @@ describe("Read-only controller queries - .lean() optimization", () => {
   let req, res, next;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     req = { params: {}, user: {} };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   it("getCourses with bootcampId should chain .lean()", async () => {
     const mockQuery = {
-      lean: jest.fn().mockResolvedValue([{ _id: "c1", title: "Course 1" }]),
+      lean: vi.fn().mockResolvedValue([{ _id: "c1", title: "Course 1" }]),
     };
     Course.find.mockReturnValue(mockQuery);
 
@@ -61,8 +62,8 @@ describe("Read-only controller queries - .lean() optimization", () => {
 
   it("getCourse should chain .lean()", async () => {
     const mockQuery = {
-      populate: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue({ _id: "c1", title: "Course 1" }),
+      populate: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({ _id: "c1", title: "Course 1" }),
     };
     Course.findById.mockReturnValue(mockQuery);
 
@@ -79,7 +80,7 @@ describe("Read-only controller queries - .lean() optimization", () => {
   });
 
   it("getBootcampsInRadius should return 404 ErrorResponse when geocoder returns no results (prevents DoS)", async () => {
-    jest.spyOn(geocoder, "geocode").mockResolvedValue([]);
+    vi.spyOn(geocoder, "geocode").mockResolvedValue([]);
 
     req.params = { zipcode: "invalidzip", distance: "10" };
     await getBootcampsInRadius(req, res, next);
@@ -87,12 +88,14 @@ describe("Read-only controller queries - .lean() optimization", () => {
     expect(next).toHaveBeenCalledTimes(1);
     const err = next.mock.calls[0][0];
     expect(err.statusCode).toBe(404);
-    expect(err.message).toContain("No location found for zipcode invalidzip");
+    expect(err.message).toContain(
+      "No location found for provided zipcode invalidzip",
+    );
   });
 
   it("getReviews with bootcampId should chain .lean()", async () => {
     const mockQuery = {
-      lean: jest.fn().mockResolvedValue([{ _id: "r1", title: "Review 1" }]),
+      lean: vi.fn().mockResolvedValue([{ _id: "r1", title: "Review 1" }]),
     };
     Review.find.mockReturnValue(mockQuery);
 
@@ -106,8 +109,8 @@ describe("Read-only controller queries - .lean() optimization", () => {
 
   it("getReview should chain .lean()", async () => {
     const mockQuery = {
-      populate: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue({ _id: "r1", title: "Review 1" }),
+      populate: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({ _id: "r1", title: "Review 1" }),
     };
     Review.findById.mockReturnValue(mockQuery);
 
@@ -121,7 +124,7 @@ describe("Read-only controller queries - .lean() optimization", () => {
 
   it("getBootcamp should chain .lean()", async () => {
     const mockQuery = {
-      lean: jest.fn().mockResolvedValue({ _id: "b1", name: "Bootcamp 1" }),
+      lean: vi.fn().mockResolvedValue({ _id: "b1", name: "Bootcamp 1" }),
     };
     Bootcamp.findById.mockReturnValue(mockQuery);
 
@@ -134,12 +137,12 @@ describe("Read-only controller queries - .lean() optimization", () => {
   });
 
   it("getBootcampsInRadius should chain .lean()", async () => {
-    jest
-      .spyOn(geocoder, "geocode")
-      .mockResolvedValue([{ latitude: 10, longitude: 20 }]);
+    vi.spyOn(geocoder, "geocode").mockResolvedValue([
+      { latitude: 10, longitude: 20 },
+    ]);
 
     const mockQuery = {
-      lean: jest.fn().mockResolvedValue([{ _id: "b1", name: "Bootcamp 1" }]),
+      lean: vi.fn().mockResolvedValue([{ _id: "b1", name: "Bootcamp 1" }]),
     };
     Bootcamp.find.mockReturnValue(mockQuery);
 
@@ -157,7 +160,7 @@ describe("Read-only controller queries - .lean() optimization", () => {
 
   it("getUser should chain .lean()", async () => {
     const mockQuery = {
-      lean: jest.fn().mockResolvedValue({ _id: "u1", name: "User 1" }),
+      lean: vi.fn().mockResolvedValue({ _id: "u1", name: "User 1" }),
     };
     User.findById.mockReturnValue(mockQuery);
 
@@ -171,7 +174,7 @@ describe("Read-only controller queries - .lean() optimization", () => {
 
   it("getMe should chain .lean()", async () => {
     const mockQuery = {
-      lean: jest.fn().mockResolvedValue({ _id: "u1", name: "User 1" }),
+      lean: vi.fn().mockResolvedValue({ _id: "u1", name: "User 1" }),
     };
     User.findById.mockReturnValue(mockQuery);
 

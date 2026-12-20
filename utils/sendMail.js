@@ -1,10 +1,17 @@
 const nodemailer = require("nodemailer");
 
 const sendMail = async (options) => {
+  const port = process.env.SMTP_PORT
+    ? Number(process.env.SMTP_PORT)
+    : undefined;
+
   const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
-    port: process.env.SMTP_PORT,
-    // secure: false, // true for 465, false for other ports
+    port,
+    secure: port === 465,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: {
       user: process.env.SMTP_EMAIL,
       pass: process.env.SMTP_PASSWORD,
@@ -23,7 +30,5 @@ const sendMail = async (options) => {
 
   console.log("Message sent: %s", info.messageId);
 };
-
-// sendMail().catch(console.error);
 
 module.exports = sendMail;

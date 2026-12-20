@@ -1,11 +1,12 @@
-const { updateUser } = require("../controllers/usersController");
-const { User } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   User: {
-    findByIdAndUpdate: jest.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const { updateUser } = require("../controllers/usersController");
+const { User } = require("../models");
 
 describe("User Controller - Mass Assignment Security", () => {
   it("should whitelist allowed fields (name, email, role) when updating a user", async () => {
@@ -32,10 +33,10 @@ describe("User Controller - Mass Assignment Security", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());

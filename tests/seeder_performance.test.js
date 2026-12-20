@@ -6,7 +6,7 @@ const { deleteData } = require("../seeder");
 
 describe("Database Seeder Teardown Performance Optimization", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("should purge collections concurrently using Promise.all", async () => {
@@ -14,7 +14,7 @@ describe("Database Seeder Teardown Performance Optimization", () => {
     let maxConcurrentDeletes = 0;
 
     const createDeferredDelete = () => {
-      return jest.fn().mockImplementation(() => {
+      return vi.fn().mockImplementation(() => {
         activeDeletes++;
         if (activeDeletes > maxConcurrentDeletes) {
           maxConcurrentDeletes = activeDeletes;
@@ -28,16 +28,16 @@ describe("Database Seeder Teardown Performance Optimization", () => {
       });
     };
 
-    const reviewSpy = jest
+    const reviewSpy = vi
       .spyOn(Review, "deleteMany")
       .mockImplementation(createDeferredDelete());
-    const courseSpy = jest
+    const courseSpy = vi
       .spyOn(Course, "deleteMany")
       .mockImplementation(createDeferredDelete());
-    const bootcampSpy = jest
+    const bootcampSpy = vi
       .spyOn(Bootcamp, "deleteMany")
       .mockImplementation(createDeferredDelete());
-    const userSpy = jest
+    const userSpy = vi
       .spyOn(User, "deleteMany")
       .mockImplementation(createDeferredDelete());
 

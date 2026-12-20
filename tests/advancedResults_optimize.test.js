@@ -5,15 +5,15 @@ describe("advancedResults middleware optimizations", () => {
     let countDocumentsCalledWith = null;
 
     const mockModel = {
-      find: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      populate: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      sort: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockReturnThis(),
-      countDocuments: jest.fn().mockImplementation((query) => {
+      find: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockReturnThis(),
+      countDocuments: vi.fn().mockImplementation((query) => {
         countDocumentsCalledWith = query;
         return Promise.resolve(2);
       }),
@@ -37,7 +37,7 @@ describe("advancedResults middleware optimizations", () => {
     };
 
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     const middleware = advancedResults(mockModel, "courses");
     await middleware(req, res, next);

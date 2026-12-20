@@ -1,8 +1,9 @@
-// @description  -->> Logs Request Console
+const chalk = require("chalk");
 
+// @description  -->> Logs Request Console
 const logger = (req, res, next) => {
   console.log(
-    `${req.method.bgMagenta.bold} ${req.protocol.green}://${req.get("host").brightBlue}${req.originalUrl.brightMagenta}`,
+    `${chalk.bgMagenta.bold(req.method)} ${chalk.green(req.protocol)}://${chalk.blueBright(req.get("host") || "")}${chalk.magentaBright(req.originalUrl)}`,
   );
   next();
 };

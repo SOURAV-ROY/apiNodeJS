@@ -1,22 +1,26 @@
-const { updateBootcamp, bootcampPhotoUpload } = require("../controllers/bootcampsController");
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Course: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Review: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
+const {
+  updateBootcamp,
+  bootcampPhotoUpload,
+} = require("../controllers/bootcampsController");
 const { updateCourse } = require("../controllers/coursesController");
 const { updateReview } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
-
-jest.mock("../models", () => ({
-  Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
 
 describe("Pre-update Ownership Query Projection and Lean Optimizations", () => {
   let req, res, next;
@@ -31,27 +35,27 @@ describe("Pre-update Ownership Query Projection and Lean Optimizations", () => {
           name: "test.jpg",
           mimetype: "image/jpeg",
           size: 100,
-          mv: jest.fn((path, cb) => cb(null)),
+          mv: vi.fn().mockResolvedValue(undefined),
         },
       },
     };
 
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
 
-    next = jest.fn();
+    next = vi.fn();
 
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("updateBootcamp should chain .select('user').lean() on pre-update lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
     Bootcamp.findByIdAndUpdate.mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
@@ -71,11 +75,11 @@ describe("Pre-update Ownership Query Projection and Lean Optimizations", () => {
   });
 
   it("bootcampPhotoUpload should chain .select('user').lean() on pre-update lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
     Bootcamp.findByIdAndUpdate.mockResolvedValue({});
 
@@ -92,11 +96,11 @@ describe("Pre-update Ownership Query Projection and Lean Optimizations", () => {
   });
 
   it("updateCourse should chain .select('user').lean() on pre-update lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Course.findById.mockReturnValue({ select: mockSelect });
     Course.findByIdAndUpdate.mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
@@ -116,11 +120,11 @@ describe("Pre-update Ownership Query Projection and Lean Optimizations", () => {
   });
 
   it("updateReview should chain .select('user').lean() on pre-update lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Review.findById.mockReturnValue({ select: mockSelect });
     Review.findByIdAndUpdate.mockResolvedValue({
       _id: "507f1f77bcf86cd799439011",

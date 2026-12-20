@@ -1,51 +1,48 @@
-const { getCourses, getCourse } = require("../controllers/coursesController");
-const { getReviews, getReview } = require("../controllers/reviewsController");
-const { Course, Review } = require("../models");
-
-jest.mock("../models", () => {
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => {
   const mockCourseChain = {
-    populate: jest.fn().mockReturnThis(),
-    lean: jest
-      .fn()
-      .mockResolvedValue({ _id: "course123", title: "Test Course" }),
+    populate: vi.fn().mockReturnThis(),
+    lean: vi.fn().mockResolvedValue({ _id: "course123", title: "Test Course" }),
   };
 
   const mockReviewChain = {
-    populate: jest.fn().mockReturnThis(),
-    lean: jest
-      .fn()
-      .mockResolvedValue({ _id: "review123", title: "Test Review" }),
+    populate: vi.fn().mockReturnThis(),
+    lean: vi.fn().mockResolvedValue({ _id: "review123", title: "Test Review" }),
   };
 
   return {
     Course: {
-      find: jest.fn().mockReturnValue({
-        lean: jest
+      find: vi.fn().mockReturnValue({
+        lean: vi
           .fn()
           .mockResolvedValue([{ _id: "course123", title: "Test Course" }]),
       }),
-      findById: jest.fn().mockReturnValue(mockCourseChain),
+      findById: vi.fn().mockReturnValue(mockCourseChain),
     },
     Review: {
-      find: jest.fn().mockReturnValue({
-        lean: jest
+      find: vi.fn().mockReturnValue({
+        lean: vi
           .fn()
           .mockResolvedValue([{ _id: "review123", title: "Test Review" }]),
       }),
-      findById: jest.fn().mockReturnValue(mockReviewChain),
+      findById: vi.fn().mockReturnValue(mockReviewChain),
     },
   };
 });
+
+const { getCourses, getCourse } = require("../controllers/coursesController");
+const { getReviews, getReview } = require("../controllers/reviewsController");
+const { Course, Review } = require("../models");
 
 describe("Courses & Reviews Controllers - Lean Query Performance", () => {
   let req, res, next;
 
   beforeEach(() => {
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   it("getCourses with bootcampId should execute find().lean()", async () => {

@@ -1,19 +1,20 @@
-const { Course, Bootcamp, Review } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-    create: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+    create: vi.fn(),
   },
   Bootcamp: {
-    findById: jest.fn(),
+    findById: vi.fn(),
   },
   Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const { Course, Bootcamp, Review } = require("../models");
 
 const {
   addCourse,
@@ -38,20 +39,20 @@ describe("Resource Ownership Authorization Security (Optional Chaining)", () => 
       body: { name: "Test Resource" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
+    next = vi.fn();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
-  it("should prevent server crash and return 401 in addCourse when bootcamp user is undefined", async () => {
+  it("should prevent server crash and return 403 in addCourse when bootcamp user is undefined", async () => {
     Bootcamp.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "60d5ec49f1b2c80015f8e002",
           user: undefined,
         }),
@@ -63,15 +64,15 @@ describe("Resource Ownership Authorization Security (Optional Chaining)", () => 
 
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
-        statusCode: 401,
+        statusCode: 403,
       }),
     );
   });
 
-  it("should prevent server crash and return 401 in updateCourse when course user is undefined", async () => {
+  it("should prevent server crash and return 403 in updateCourse when course user is undefined", async () => {
     Course.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "60d5ec49f1b2c80015f8e001",
           user: undefined,
         }),
@@ -83,12 +84,12 @@ describe("Resource Ownership Authorization Security (Optional Chaining)", () => 
 
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
-        statusCode: 401,
+        statusCode: 403,
       }),
     );
   });
 
-  it("should prevent server crash and return 401 in deleteCourse when course user is undefined", async () => {
+  it("should prevent server crash and return 403 in deleteCourse when course user is undefined", async () => {
     Course.findById.mockResolvedValue({
       _id: "60d5ec49f1b2c80015f8e001",
       user: undefined,
@@ -99,15 +100,15 @@ describe("Resource Ownership Authorization Security (Optional Chaining)", () => 
 
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
-        statusCode: 401,
+        statusCode: 403,
       }),
     );
   });
 
-  it("should prevent server crash and return 401 in updateReview when review user is undefined", async () => {
+  it("should prevent server crash and return 403 in updateReview when review user is undefined", async () => {
     Review.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue({
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue({
           _id: "60d5ec49f1b2c80015f8e001",
           user: undefined,
         }),
@@ -119,12 +120,12 @@ describe("Resource Ownership Authorization Security (Optional Chaining)", () => 
 
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
-        statusCode: 401,
+        statusCode: 403,
       }),
     );
   });
 
-  it("should prevent server crash and return 401 in deleteReview when review user is undefined", async () => {
+  it("should prevent server crash and return 403 in deleteReview when review user is undefined", async () => {
     Review.findById.mockResolvedValue({
       _id: "60d5ec49f1b2c80015f8e001",
       user: undefined,
@@ -135,7 +136,7 @@ describe("Resource Ownership Authorization Security (Optional Chaining)", () => 
 
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
-        statusCode: 401,
+        statusCode: 403,
       }),
     );
   });

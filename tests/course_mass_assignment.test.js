@@ -1,12 +1,13 @@
-const { updateCourse } = require("../controllers/coursesController");
-const { Course } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
   },
 }));
+
+const { updateCourse } = require("../controllers/coursesController");
+const { Course } = require("../models");
 
 describe("Course Controller - Mass Assignment Security", () => {
   it("should strip user and bootcamp fields from req.body when updating a course", async () => {
@@ -18,8 +19,8 @@ describe("Course Controller - Mass Assignment Security", () => {
     };
 
     Course.findById.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue(mockCourse),
+      select: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(mockCourse),
       }),
     });
     Course.findByIdAndUpdate.mockResolvedValue({
@@ -38,10 +39,10 @@ describe("Course Controller - Mass Assignment Security", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());

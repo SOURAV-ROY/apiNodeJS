@@ -1,9 +1,7 @@
-const jwt = require("jsonwebtoken");
-const { protect } = require("../middleware/auth");
+const jose = require("jose");
 const User = require("../models/UserModel");
-
-jest.mock("../models/UserModel");
-jest.mock("jsonwebtoken");
+const jwtVerifySpy = vi.spyOn(jose, "jwtVerify");
+const { protect } = require("../middleware/auth");
 
 describe("Protect Middleware - Security Checks", () => {
   let req;
@@ -16,8 +14,8 @@ describe("Protect Middleware - Security Checks", () => {
       cookies: {},
     };
     res = {};
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
     process.env.JWT_SECRET = "testsecret";
   });
 
@@ -32,9 +30,7 @@ describe("Protect Middleware - Security Checks", () => {
 
   test("should return 401 when token verification fails (invalid token)", async () => {
     req.headers.authorization = "Bearer invalidtoken";
-    jwt.verify.mockImplementation(() => {
-      throw new Error("jwt malformed");
-    });
+    jwtVerifySpy.mockRejectedValue(new Error("jwt malformed"));
 
     await protect(req, res, next);
 
@@ -46,9 +42,9 @@ describe("Protect Middleware - Security Checks", () => {
 
   test("should return 401 when user in decoded JWT payload is not found in database (session orphaning / deleted user)", async () => {
     req.headers.authorization = "Bearer validtoken";
-    jwt.verify.mockReturnValue({ id: "user123" });
-    User.findById.mockReturnValue({
-      lean: jest.fn().mockResolvedValue(null),
+    jwtVerifySpy.mockResolvedValue({ payload: { id: "user123" } });
+    vi.spyOn(User, "findById").mockReturnValue({
+      lean: vi.fn().mockResolvedValue(null),
     });
 
     await protect(req, res, next);
@@ -66,9 +62,9 @@ describe("Protect Middleware - Security Checks", () => {
       _id: { toString: () => "user123" },
       role: "user",
     };
-    jwt.verify.mockReturnValue({ id: "user123" });
-    User.findById.mockReturnValue({
-      lean: jest.fn().mockResolvedValue(mockUser),
+    jwtVerifySpy.mockResolvedValue({ payload: { id: "user123" } });
+    vi.spyOn(User, "findById").mockReturnValue({
+      lean: vi.fn().mockResolvedValue(mockUser),
     });
 
     await protect(req, res, next);
@@ -94,15 +90,15 @@ describe("updatePassword - Security Checks", () => {
       },
     };
     res = {};
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   test("should return 404 ErrorResponse when user is not found in database", async () => {
     const mockQuery = {
-      select: jest.fn().mockResolvedValue(null),
+      select: vi.fn().mockResolvedValue(null),
     };
-    User.findById.mockReturnValue(mockQuery);
+    vi.spyOn(User, "findById").mockReturnValue(mockQuery);
 
     await updatePassword(req, res, next);
 
@@ -111,6 +107,8 @@ describe("updatePassword - Security Checks", () => {
     expect(next).toHaveBeenCalledTimes(1);
     const error = next.mock.calls[0][0];
     expect(error.statusCode).toBe(404);
-    expect(error.message).toBe("User not found");
+    expect(error.message).toBe(
+      "User not found with id of nonexistent_user_123",
+    );
   });
 });

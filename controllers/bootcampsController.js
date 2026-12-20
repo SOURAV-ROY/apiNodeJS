@@ -1,7 +1,62 @@
+const fs = require("fs");
 const path = require("path");
+const slugify = require("slugify");
 const { ErrorResponse, geocoder } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Bootcamp } = require("../models");
+
+const BOOTCAMP_MUTABLE_FIELDS = [
+  "name",
+  "description",
+  "website",
+  "phone",
+  "email",
+  "address",
+  "careers",
+  "housing",
+  "jobAssistance",
+  "jobGuarantee",
+  "acceptGi",
+];
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".gif",
+  ".webp",
+]);
+
+const pickAllowedFields = (source, allowedFields) => {
+  const result = {};
+  if (!source || typeof source !== "object") {
+    return result;
+  }
+  for (const field of allowedFields) {
+    if (source[field] !== undefined) {
+      result[field] = source[field];
+    }
+  }
+  return result;
+};
+
+const buildLocationFromGeocode = (entry) => ({
+  type: "Point",
+  coordinates: [entry.longitude, entry.latitude],
+  formattedAddress: entry.formattedAddress,
+  street: entry.streetName,
+  city: entry.city,
+  state: entry.stateCode,
+  zipcode: entry.zipcode,
+  country: entry.countryCode,
+});
 
 // @description     Get all bootcamps
 // @route           GET /api/v1/bootcamps
@@ -14,12 +69,8 @@ exports.getBootcamps = asyncHandler(async (req, res, next) => {
 // @route           GET /api/v1/bootcamps/:id
 // @access          Public
 exports.getBootcamp = asyncHandler(async (req, res, next) => {
-  // try {
   const bootcampId = req.params.id;
-  // Bolt Optimization: Use .lean() on read-only single query to bypass Mongoose document hydration
-  // Bolt Optimization: Chain .lean() to bypass document hydration for read-only query
-  // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration
-  // Bolt Optimization: Chain .lean() to bypass document hydration on read-only queries
+  // Use .lean() on read-only query to bypass Mongoose document hydration
   const bootcamp = await Bootcamp.findById(bootcampId).lean();
   if (!bootcamp) {
     return next(
@@ -27,31 +78,13 @@ exports.getBootcamp = asyncHandler(async (req, res, next) => {
     );
   }
   res.status(200).json({ success: true, data: bootcamp });
-  // } catch (errors) {
-  //     // res.status(400).json({success: false});
-  //     next(errors);
-  //     // next(new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404));
-  // }
-  // res.status(200)
-  //     .json({
-  //         success: true,
-  //         msg: `Show a Single Bootcamp ${req.params.id}`
-  //     });
 });
 
 // @description     Create new bootcamp
 // @route           POST /api/v1/bootcamps
 // @access          Private
 exports.creteBootcamp = asyncHandler(async (req, res, next) => {
-  // Prevent Mass Assignment: Force bootcamp ownership to authenticated user ID
-  req.body.user = req.user.id;
-
-  // Check for published bootcamp ******************************************
-  // Bolt Optimization: Select only _id and chain .lean() to bypass full document retrieval and Mongoose document hydration
-  // Bolt Optimization: Chain .select("_id").lean() to bypass document hydration and minimize memory overhead when checking for existing bootcamp
-  // Bolt Optimization: Select only _id and chain .lean() to check existence without hydrating full Bootcamp document or fetching all fields
-  // Bolt Optimization: Chain .select("_id").lean() to bypass document hydration and minimize memory overhead during existence check
-  // Bolt Optimization: Select only _id and chain .lean() to bypass document hydration for existence check
+  // Select only _id and chain .lean() to check existence without hydrating full document
   const publishedBootcamp = await Bootcamp.findOne({ user: req.user.id })
     .select("_id")
     .lean();
@@ -65,26 +98,24 @@ exports.creteBootcamp = asyncHandler(async (req, res, next) => {
     );
   }
 
-  const bootcamp = await Bootcamp.create(req.body);
+  // Prevent mass assignment: whitelist editable fields and force ownership to authenticated user ID
+  const bootcampData = pickAllowedFields(req.body, BOOTCAMP_MUTABLE_FIELDS);
+  bootcampData.user = req.user.id;
+
+  const bootcamp = await Bootcamp.create(bootcampData);
 
   res.status(201).json({
     success: true,
     data: bootcamp,
   });
-  // } catch (errors) {
-  //     // res.status(400).json({success: false});
-  //     next(errors);
-  // }
 });
 
 // @description     Update bootcamp
 // @route           PUT /api/v1/bootcamps/:id
 // @access          Private
 exports.updateBootcamp = asyncHandler(async (req, res, next) => {
-  // try {
   const bootcampId = req.params.id;
-  const body = req.body;
-  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
+  // Chain .select("user").lean() to retrieve only required user field for ownership check
   let bootcamp = await Bootcamp.findById(bootcampId).select("user").lean();
 
   if (!bootcamp) {
@@ -93,47 +124,66 @@ exports.updateBootcamp = asyncHandler(async (req, res, next) => {
     );
   }
 
-  //Make Sure user is bootcamp owner *********************************
+  // Make sure user is bootcamp owner or admin
   if (bootcamp.user?.toString() !== req.user.id && req.user.role !== "admin") {
     return next(
       new ErrorResponse(
         `User ${req.user.id} Is Not Authorized to Update The Bootcamp`,
-        401,
+        403,
       ),
     );
   }
 
-  // Prevent Mass Assignment / Bootcamp Ownership Transfer
-  delete body.user;
+  // Prevent ownership transfer and mass assignment
+  if (req.body && typeof req.body === "object") {
+    delete req.body.user;
+  }
+  const updateData = pickAllowedFields(req.body, BOOTCAMP_MUTABLE_FIELDS);
 
-  bootcamp = await Bootcamp.findByIdAndUpdate(
-    bootcampId,
-    { ...body },
-    {
-      new: true,
-      runValidators: true,
-    },
-  );
+  // findByIdAndUpdate bypasses pre("save") hooks, so regenerate slug and re-geocode here
+  if (typeof updateData.name === "string" && updateData.name.trim()) {
+    updateData.name = updateData.name.trim();
+    updateData.slug = slugify(updateData.name, { lower: true });
+  }
+
+  if (typeof updateData.address === "string" && updateData.address.trim()) {
+    const trimmedAddress = updateData.address.trim();
+    updateData.address = trimmedAddress;
+    try {
+      const loc = await geocoder.geocode(trimmedAddress);
+      if (loc && loc.length) {
+        updateData.location = buildLocationFromGeocode(loc[0]);
+        delete updateData.address;
+      } else {
+        console.warn(`Geocode returned no result for: ${trimmedAddress}`);
+      }
+    } catch (error) {
+      // Fail-open on geocoder outage: keep raw address so update still succeeds
+      console.warn(
+        `Geocode failed for: ${trimmedAddress}`,
+        error?.message || error,
+      );
+    }
+  }
+
+  bootcamp = await Bootcamp.findByIdAndUpdate(bootcampId, updateData, {
+    new: true,
+    runValidators: true,
+  });
+
+  if (!bootcamp) {
+    return next(
+      new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
+    );
+  }
 
   res.status(200).json({ success: true, data: bootcamp });
-  // } catch (errors) {
-  //     // res.status(400).json({success: false});
-  //     next(errors);
-  // }
-
-  // res.status(200)
-  //     .json({
-  //         success: true,
-  //         msg: `Update Bootcamp ${req.params.id}`
-  //     });
 });
 
 // @description     Delete bootcamp
 // @route           DELETE /api/v1/bootcamps/:id
 // @access          Private
 exports.deleteBootcamp = asyncHandler(async (req, res, next) => {
-  // try {
-  // const bootcamp = await Bootcamp.findByIdAndDelete(req.params.id);
   const bootcamp = await Bootcamp.findById(req.params.id);
 
   if (!bootcamp) {
@@ -142,56 +192,45 @@ exports.deleteBootcamp = asyncHandler(async (req, res, next) => {
     );
   }
 
-  //Make Sure user is bootcamp owner *********************************
+  // Make sure user is bootcamp owner or admin
   if (bootcamp.user?.toString() !== req.user.id && req.user.role !== "admin") {
     return next(
       new ErrorResponse(
         `User ${req.user.id} -> ${req.user.name} Is Not Authorized to Delete The Bootcamp`,
-        401,
+        403,
       ),
     );
   }
 
-  //Bootcamp Delete With Courses *************************************
+  // Document deleteOne triggers cascade delete for courses and reviews
   await bootcamp.deleteOne();
 
   res.status(200).json({ success: true, data: {} });
-  // } catch (errors) {
-  //     // res.status(400).json({success: false});
-  //     next(errors);
-  // }
-  // res.status(200)
-  //     .json({
-  //         success: true,
-  //         msg: `Delete Bootcamp ${req.params.id}`
-  //     });
 });
 
-// @description     Get bootcamps with radious
+// @description     Get bootcamps within a radius
 // @route           GET /api/v1/bootcamps/radius/:zipcode/:distance
-// @access          Private
+// @access          Public
 exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
   const { zipcode, distance } = req.params;
 
-  // get latitude/ longitude from geocoder
+  // Get latitude / longitude from geocoder
   const loc = await geocoder.geocode(zipcode);
   if (!loc || !loc.length) {
     return next(
-      new ErrorResponse(`No location found for provided zipcode ${zipcode}`, 404),
+      new ErrorResponse(
+        `No location found for provided zipcode ${zipcode}`,
+        404,
+      ),
     );
   }
 
   const latitude = loc[0].latitude;
   const longitude = loc[0].longitude;
 
-  //    Calc radius using radius
-  //    Divided dist by radius of earth
-  //    Earth Radius = 3963 miles / 6378 km
+  // Calc radius using radians: divide distance by radius of Earth (3963 miles / 6378 km)
   const radius = distance / 3963;
 
-  // Bolt Optimization: Chain .lean() to bypass document hydration for read-only query
-  // Bolt Optimization: Chain .lean() to bypass Mongoose document hydration
-  // Bolt Optimization: Chain .lean() to bypass document hydration on read-only queries
   const bootcamps = await Bootcamp.find({
     location: {
       $geoWithin: { $centerSphere: [[longitude, latitude], radius] },
@@ -204,91 +243,103 @@ exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
   });
 });
 
-// @description     Upload Photo For bootcamp
+// @description     Upload photo for bootcamp
 // @route           PUT /api/v1/bootcamps/:id/photo
 // @access          Private
 exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
-  // Bolt Optimization: Chain .select("user").lean() to retrieve only required user field for authorization check and bypass Mongoose document hydration
-  let bootcamp = await Bootcamp.findById(req.params.id).select("user").lean();
+  // Chain .select("user").lean() to retrieve only required user field for ownership check
+  const bootcamp = await Bootcamp.findById(req.params.id).select("user").lean();
   if (!bootcamp) {
     return next(
       new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
     );
   }
 
-  //Make Sure user is bootcamp owner *********************************
+  // Make sure user is bootcamp owner or admin
   if (bootcamp.user?.toString() !== req.user.id && req.user.role !== "admin") {
     return next(
       new ErrorResponse(
-        `User ${req.user.id} -> ${req.user.name} Is Not Authorized to Delete Photo From The Bootcamp`,
-        401,
+        `User ${req.user.id} -> ${req.user.name} Is Not Authorized to Update Photo For The Bootcamp`,
+        403,
       ),
     );
   }
 
   if (!req.files) {
-    return next(new ErrorResponse(`Please Upload A File`, 400));
+    return next(new ErrorResponse("Please Upload A File", 400));
   }
-  console.log(req.files);
 
   const file = req.files.file;
 
   if (!file) {
     return next(
-      new ErrorResponse(`Please upload a file with field name 'file'`, 400),
+      new ErrorResponse("Please upload a file with field name 'file'", 400),
     );
   }
 
-  //Make Sure thee image is photo ***********************************************************
-  if (!file.mimetype.startsWith("image")) {
-    return next(new ErrorResponse(`Please Upload An Image File`, 400));
+  // Strict MIME type allowlist (rejects image/svg+xml stored XSS vector)
+  const mimeType =
+    typeof file.mimetype === "string" ? file.mimetype.toLowerCase() : "";
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+    return next(
+      new ErrorResponse(
+        "Please Upload An Image File (jpeg, png, gif, webp)",
+        400,
+      ),
+    );
   }
 
   // Sanitize file name to strip path traversal sequences (e.g. ../../)
   const safeFilename = path.basename(file.name);
 
-  // Ensure file extension is an allowed image extension to prevent arbitrary file upload vulnerabilities
+  // Ensure file extension is an allowed image extension to prevent arbitrary file uploads
   const ext = path.parse(safeFilename).ext.toLowerCase();
-  const allowedExtensions = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
-  if (!allowedExtensions.includes(ext)) {
+  if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
     return next(
       new ErrorResponse(
-        `Please Upload A Valid Image File Extension (.jpg, .jpeg, .png, .gif, .webp)`,
+        "Please Upload A Valid Image File Extension (.jpg, .jpeg, .png, .gif, .webp)",
         400,
       ),
     );
   }
 
-  //Check File Size *************************************************************************
-  if (file.size > process.env.MAX_FILE_UPLOAD) {
+  // Check file size with safe fallback
+  const maxFileUpload = Number(process.env.MAX_FILE_UPLOAD) || 1_000_000;
+  if (file.size > maxFileUpload) {
     return next(
       new ErrorResponse(
-        `Please Upload An Image Less Than ${process.env.MAX_FILE_UPLOAD}`,
+        `Please Upload An Image Less Than ${maxFileUpload}`,
         400,
       ),
     );
   }
 
-  //Create Custom FileName & Sanitize Path (Prevent Path Traversal) *************************
+  // Create custom file name and enforce path confinement within upload directory
+  const uploadDir = process.env.FILE_UPLOAD_PATH || "./public/uploads";
   const sanitizedFileName = path.basename(`photo_${bootcamp._id}${ext}`);
-  const uploadPath = path.join(
-    process.env.FILE_UPLOAD_PATH || "./public/uploads",
-    sanitizedFileName,
-  );
+  const uploadPath = path.join(uploadDir, sanitizedFileName);
+  const resolvedUploadDir = path.resolve(uploadDir);
+  const resolvedUploadPath = path.resolve(uploadPath);
 
-  await file.mv(uploadPath, async (error) => {
-    if (error) {
-      console.log(error);
-      return next(new ErrorResponse(`Problem With File Upload`, 500));
-    }
-    await Bootcamp.findByIdAndUpdate(bootcamp._id, {
-      photo: sanitizedFileName,
-    });
+  if (!resolvedUploadPath.startsWith(resolvedUploadDir + path.sep)) {
+    return next(new ErrorResponse("Invalid upload path", 400));
+  }
 
-    res.status(200).json({
-      success: true,
-      data: sanitizedFileName,
-    });
+  await fs.promises.mkdir(resolvedUploadDir, { recursive: true });
+
+  try {
+    await file.mv(uploadPath);
+  } catch (error) {
+    console.error(error);
+    return next(new ErrorResponse("Problem With File Upload", 500));
+  }
+
+  await Bootcamp.findByIdAndUpdate(bootcamp._id, {
+    photo: sanitizedFileName,
   });
-  console.log(file.name);
+
+  res.status(200).json({
+    success: true,
+    data: sanitizedFileName,
+  });
 });

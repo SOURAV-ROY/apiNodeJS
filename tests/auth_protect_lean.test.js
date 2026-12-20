@@ -1,13 +1,19 @@
-const { protect } = require("../middleware/auth");
+const jose = require("jose");
 const User = require("../models/UserModel");
-const jwt = require("jsonwebtoken");
 
-jest.mock("../models/UserModel");
-jest.mock("jsonwebtoken");
+const jwtVerifySpy = vi.spyOn(jose, "jwtVerify");
+const { protect } = require("../middleware/auth");
 
 describe("Protect Middleware Optimization", () => {
+  const originalSecret = process.env.JWT_SECRET;
+
+  beforeEach(() => {
+    process.env.JWT_SECRET = "test-jwt-secret-32-characters-long!";
+  });
+
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
+    process.env.JWT_SECRET = originalSecret;
   });
 
   it("should chain .lean() when querying user and set req.user.id property", async () => {
@@ -18,17 +24,19 @@ describe("Protect Middleware Optimization", () => {
       role: "user",
     };
 
-    jwt.verify.mockReturnValue({ id: "507f1f77bcf86cd799439011" });
+    jwtVerifySpy.mockResolvedValue({
+      payload: { id: "507f1f77bcf86cd799439011" },
+    });
 
-    const mockLean = jest.fn().mockResolvedValue(mockUser);
-    User.findById.mockReturnValue({ lean: mockLean });
+    const mockLean = vi.fn().mockResolvedValue(mockUser);
+    vi.spyOn(User, "findById").mockReturnValue({ lean: mockLean });
 
     const req = {
       headers: { authorization: "Bearer validtoken" },
       cookies: {},
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await protect(req, res, next);
 

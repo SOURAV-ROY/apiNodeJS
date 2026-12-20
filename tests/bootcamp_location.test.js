@@ -1,20 +1,18 @@
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../utils", (getActual) => ({
+  ...getActual(),
+  geocoder: {
+    geocode: vi.fn(),
+  },
+}));
+
 const { getBootcampsInRadius } = require("../controllers/bootcampsController");
 const { geocoder } = require("../utils");
 const ErrorResponse = require("../utils/ErrorResponse");
 
-jest.mock("../utils", () => {
-  const originalModule = jest.requireActual("../utils");
-  return {
-    ...originalModule,
-    geocoder: {
-      geocode: jest.fn(),
-    },
-  };
-});
-
 describe("bootcampsController getBootcampsInRadius - Location Verification", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should return a 404 ErrorResponse when geocoder returns an empty array", async () => {
@@ -24,7 +22,7 @@ describe("bootcampsController getBootcampsInRadius - Location Verification", () 
       params: { zipcode: "00000", distance: "10" },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getBootcampsInRadius(req, res, next);
 
@@ -41,7 +39,7 @@ describe("bootcampsController getBootcampsInRadius - Location Verification", () 
       params: { zipcode: "invalid_zip", distance: "10" },
     };
     const res = {};
-    const next = jest.fn();
+    const next = vi.fn();
 
     await getBootcampsInRadius(req, res, next);
 

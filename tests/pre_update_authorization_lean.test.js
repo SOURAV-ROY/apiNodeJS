@@ -1,36 +1,43 @@
-const { updateBootcamp, bootcampPhotoUpload } = require("../controllers/bootcampsController");
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Course: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Review: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
+const {
+  updateBootcamp,
+  bootcampPhotoUpload,
+} = require("../controllers/bootcampsController");
 const { updateCourse } = require("../controllers/coursesController");
 const { updateReview } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
 
-jest.mock("../models", () => ({
-  Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
-
 describe("Pre-update authorization query performance optimization (.select('user').lean())", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("updateBootcamp should chain .select('user').lean() on pre-update findById lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "bootcamp123",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
-    Bootcamp.findByIdAndUpdate.mockResolvedValue({ _id: "bootcamp123", name: "Updated Bootcamp" });
+    Bootcamp.findByIdAndUpdate.mockResolvedValue({
+      _id: "bootcamp123",
+      name: "Updated Bootcamp",
+    });
 
     const req = {
       params: { id: "bootcamp123" },
@@ -38,10 +45,10 @@ describe("Pre-update authorization query performance optimization (.select('user
       body: { name: "Updated Bootcamp" },
     };
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -56,11 +63,11 @@ describe("Pre-update authorization query performance optimization (.select('user
   });
 
   it("bootcampPhotoUpload should chain .select('user').lean() on pre-upload findById lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "bootcamp123",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Bootcamp.findById.mockReturnValue({ select: mockSelect });
 
     const req = {
@@ -69,10 +76,10 @@ describe("Pre-update authorization query performance optimization (.select('user
       files: undefined, // Will hit "Please Upload A File" after ownership check passing
     };
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -83,17 +90,25 @@ describe("Pre-update authorization query performance optimization (.select('user
     expect(Bootcamp.findById).toHaveBeenCalledWith("bootcamp123");
     expect(mockSelect).toHaveBeenCalledWith("user");
     expect(mockLean).toHaveBeenCalled();
-    expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: "Please Upload A File", statusCode: 400 }));
+    expect(next).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "Please Upload A File",
+        statusCode: 400,
+      }),
+    );
   });
 
   it("updateCourse should chain .select('user').lean() on pre-update findById lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "course123",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Course.findById.mockReturnValue({ select: mockSelect });
-    Course.findByIdAndUpdate.mockResolvedValue({ _id: "course123", title: "Updated Course" });
+    Course.findByIdAndUpdate.mockResolvedValue({
+      _id: "course123",
+      title: "Updated Course",
+    });
 
     const req = {
       params: { id: "course123" },
@@ -101,10 +116,10 @@ describe("Pre-update authorization query performance optimization (.select('user
       body: { title: "Updated Course" },
     };
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -119,13 +134,16 @@ describe("Pre-update authorization query performance optimization (.select('user
   });
 
   it("updateReview should chain .select('user').lean() on pre-update findById lookup", async () => {
-    const mockLean = jest.fn().mockResolvedValue({
+    const mockLean = vi.fn().mockResolvedValue({
       _id: "review123",
       user: "user123",
     });
-    const mockSelect = jest.fn().mockReturnValue({ lean: mockLean });
+    const mockSelect = vi.fn().mockReturnValue({ lean: mockLean });
     Review.findById.mockReturnValue({ select: mockSelect });
-    Review.findByIdAndUpdate.mockResolvedValue({ _id: "review123", title: "Updated Review" });
+    Review.findByIdAndUpdate.mockResolvedValue({
+      _id: "review123",
+      title: "Updated Review",
+    });
 
     const req = {
       params: { id: "review123" },
@@ -133,10 +151,10 @@ describe("Pre-update authorization query performance optimization (.select('user
       body: { title: "Updated Review" },
     };
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());

@@ -1,18 +1,19 @@
-const { creteBootcamp } = require("../controllers/bootcampsController");
-const { Bootcamp } = require("../models");
-
-jest.mock("../models", () => ({
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
   Bootcamp: {
-    findOne: jest.fn(),
-    create: jest.fn(),
+    findOne: vi.fn(),
+    create: vi.fn(),
   },
 }));
+
+const { creteBootcamp } = require("../controllers/bootcampsController");
+const { Bootcamp } = require("../models");
 
 describe("Bootcamp Controller - Mass Assignment Security on Creation", () => {
   it("should force req.body.user to req.user.id to prevent ownership spoofing during bootcamp creation", async () => {
     const mockQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue(null),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue(null),
     };
     Bootcamp.findOne.mockReturnValue(mockQuery);
 
@@ -35,10 +36,10 @@ describe("Bootcamp Controller - Mass Assignment Security on Creation", () => {
     };
 
     const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    const next = jest.fn();
+    const next = vi.fn();
 
     await new Promise((resolve) => {
       res.json.mockImplementation(() => resolve());
@@ -46,11 +47,14 @@ describe("Bootcamp Controller - Mass Assignment Security on Creation", () => {
       creteBootcamp(req, res, next);
     });
 
-    expect(req.body.user).toBe(authenticatedUserId);
+    // Implementation whitelists fields into a new object without mutating req.body
     expect(Bootcamp.create).toHaveBeenCalledWith(
       expect.objectContaining({
         user: authenticatedUserId,
       }),
+    );
+    expect(Bootcamp.create.mock.calls[0][0].user).not.toBe(
+      attackerSpoofedUserId,
     );
     expect(res.status).toHaveBeenCalledWith(201);
   });

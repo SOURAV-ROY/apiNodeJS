@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const chalk = require("chalk");
 
 const ReviewSchema = new mongoose.Schema(
   {
@@ -40,9 +41,9 @@ const ReviewSchema = new mongoose.Schema(
 //Prevent user from submitting more than one review per bootcamp ******
 ReviewSchema.index({ bootcamp: 1, user: 1 }, { unique: true });
 
-//Static method to get avg rating and save  ********
+// Static method to get avg rating and save  ********
 ReviewSchema.statics.getAverageRating = async function (bootcampId) {
-  console.log("Calculate Average Rating...".rainbow.bold);
+  console.log(chalk.cyan.bold("Calculate Average Rating..."));
 
   const obj = await this.aggregate([
     {
@@ -60,7 +61,6 @@ ReviewSchema.statics.getAverageRating = async function (bootcampId) {
   try {
     if (obj.length) {
       await this.model("Bootcamp").findByIdAndUpdate(bootcampId, {
-        // averageRating: obj[0].averageRating
         averageRating:
           Math.round((obj[0].averageRating + Number.EPSILON) * 1000) / 1000,
       });
@@ -75,7 +75,7 @@ ReviewSchema.statics.getAverageRating = async function (bootcampId) {
   }
 };
 
-//Call AverageCost After Add Course **********************
+// Call AverageRating After Add Review **********************
 ReviewSchema.post("save", function () {
   return this.constructor.getAverageRating(this.bootcamp);
 });

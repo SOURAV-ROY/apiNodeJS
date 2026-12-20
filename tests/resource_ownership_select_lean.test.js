@@ -1,22 +1,26 @@
-const { updateBootcamp, bootcampPhotoUpload } = require("../controllers/bootcampsController");
+const { mockCjs } = require("./helpers/cjsMock");
+mockCjs(__filename, "../models", () => ({
+  Bootcamp: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Course: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+  Review: {
+    findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+  },
+}));
+
+const {
+  updateBootcamp,
+  bootcampPhotoUpload,
+} = require("../controllers/bootcampsController");
 const { updateCourse } = require("../controllers/coursesController");
 const { updateReview } = require("../controllers/reviewsController");
 const { Bootcamp, Course, Review } = require("../models");
-
-jest.mock("../models", () => ({
-  Bootcamp: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Course: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-  Review: {
-    findById: jest.fn(),
-    findByIdAndUpdate: jest.fn(),
-  },
-}));
 
 describe("Pre-update ownership check optimization (.select('user').lean())", () => {
   let req, res, next;
@@ -28,17 +32,20 @@ describe("Pre-update ownership check optimization (.select('user').lean())", () 
       user: { id: "user123", role: "publisher" },
     };
     res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     };
-    next = jest.fn();
-    jest.clearAllMocks();
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   it("should chain .select('user').lean() in updateBootcamp", async () => {
     const mockQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue({ _id: "123456789012345678901234", user: "user123" }),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({
+        _id: "123456789012345678901234",
+        user: "user123",
+      }),
     };
     Bootcamp.findById.mockReturnValue(mockQuery);
 
@@ -51,11 +58,21 @@ describe("Pre-update ownership check optimization (.select('user').lean())", () 
 
   it("should chain .select('user').lean() in bootcampPhotoUpload", async () => {
     const mockQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue({ _id: "123456789012345678901234", user: "user123" }),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({
+        _id: "123456789012345678901234",
+        user: "user123",
+      }),
     };
     Bootcamp.findById.mockReturnValue(mockQuery);
-    req.files = { file: { name: "test.jpg", mimetype: "image/jpeg", size: 100, mv: jest.fn((p, cb) => cb(null)) } };
+    req.files = {
+      file: {
+        name: "test.jpg",
+        mimetype: "image/jpeg",
+        size: 100,
+        mv: vi.fn().mockResolvedValue(undefined),
+      },
+    };
 
     await bootcampPhotoUpload(req, res, next);
 
@@ -66,8 +83,11 @@ describe("Pre-update ownership check optimization (.select('user').lean())", () 
 
   it("should chain .select('user').lean() in updateCourse", async () => {
     const mockQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue({ _id: "123456789012345678901234", user: "user123" }),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({
+        _id: "123456789012345678901234",
+        user: "user123",
+      }),
     };
     Course.findById.mockReturnValue(mockQuery);
 
@@ -80,8 +100,11 @@ describe("Pre-update ownership check optimization (.select('user').lean())", () 
 
   it("should chain .select('user').lean() in updateReview", async () => {
     const mockQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue({ _id: "123456789012345678901234", user: "user123" }),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({
+        _id: "123456789012345678901234",
+        user: "user123",
+      }),
     };
     Review.findById.mockReturnValue(mockQuery);
 

@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const slugify = require("slugify");
+const chalk = require("chalk");
 const geocoder = require("../utils/geocoder");
 
 const BootcampSchema = new mongoose.Schema(
@@ -11,7 +12,10 @@ const BootcampSchema = new mongoose.Schema(
       trim: true,
       maxlength: [100, "name can not be more than 100 characters"],
     },
-    slug: String,
+    slug: {
+      type: String,
+      index: true,
+    },
     description: {
       type: String,
       required: [true, "Please Add Description"],
@@ -74,7 +78,7 @@ const BootcampSchema = new mongoose.Schema(
     averageCost: Number,
     photo: {
       type: String,
-      default: "no-photo jpg",
+      default: "no-photo.jpg",
     },
     housing: {
       type: Boolean,
@@ -113,9 +117,13 @@ const BootcampSchema = new mongoose.Schema(
 
 // Use Slugify ********************************************************************
 BootcampSchema.pre("save", function () {
+  if (!this.name || (!this.isNew && !this.isModified("name"))) {
+    return;
+  }
+
   this.slug = slugify(this.name, { lower: true });
 
-  console.log("Slugify RAN ->>> ", this.name.green.bold);
+  console.log("Slugify RAN ->>> ", chalk.green.bold(this.name));
 });
 
 //GeoCode & create location field *******************************
@@ -131,13 +139,18 @@ BootcampSchema.pre("save", async function () {
   } catch (errors) {
     // A third-party geocoder outage must not abort saving the bootcamp.
     // `location` is optional, so keep the document and the address instead.
-    console.warn(`Geocode failed for: ${this.address}`.yellow, errors.message);
+    console.warn(
+      chalk.yellow(`Geocode failed for: ${this.address}`),
+      errors.message,
+    );
     return;
   }
 
   // Geocoder can return zero results (e.g. provider rate limit) -> skip instead of aborting the save
   if (!loc || !loc.length) {
-    console.log(`Geocode returned no result for: ${this.address}`.yellow);
+    console.log(
+      chalk.yellow(`Geocode returned no result for: ${this.address}`),
+    );
     return;
   }
 
@@ -156,13 +169,16 @@ BootcampSchema.pre("save", async function () {
   this.address = undefined;
 });
 
-//Cascade delete courses when a bootcamp *************
+// Cascade delete courses and reviews when a bootcamp is deleted *************
 BootcampSchema.pre(
   "deleteOne",
   { document: true, query: false },
   async function () {
-    console.log(`Course being removed from bootcamp: ${this._id}`);
-    await this.model("Course").deleteMany({ bootcamp: this._id });
+    console.log(`Courses and reviews being removed from bootcamp: ${this._id}`);
+    await Promise.all([
+      this.model("Course").deleteMany({ bootcamp: this._id }),
+      this.model("Review").deleteMany({ bootcamp: this._id }),
+    ]);
   },
 );
 
