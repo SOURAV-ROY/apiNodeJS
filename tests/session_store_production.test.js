@@ -20,7 +20,12 @@ mockCjs(__filename, "connect-mongo", () => ({
   },
 }));
 
-mockCjs(__filename, "../db", () => vi.fn().mockResolvedValue(true));
+const fakeClient = { db: vi.fn() };
+mockCjs(__filename, "../db", () =>
+  vi.fn().mockResolvedValue({
+    connection: { getClient: () => fakeClient },
+  }),
+);
 
 describe("Production Session Store Configuration", () => {
   const originalEnv = process.env;
@@ -47,10 +52,10 @@ describe("Production Session Store Configuration", () => {
     // Import app under production env
     require("../index");
 
-    // Verify MongoStore.create was called with the production MONGO_URI
+    // Verify MongoStore.create reuses Mongoose client pool via clientPromise
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        mongoUrl: "mongodb://127.0.0.1:27017/bnodeapi_test",
+        clientPromise: expect.any(Promise),
         collectionName: "sessions",
       }),
     );

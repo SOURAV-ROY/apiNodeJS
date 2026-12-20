@@ -35,17 +35,31 @@ exports.protect = asyncHandler(async (req, res, next) => {
       );
     }
 
-    // Chain .lean() to bypass Mongoose document hydration
-    // for authentication lookup, reducing memory and CPU overhead.
+    // Chain .select(...) and .lean() to minimize payload and bypass hydration
     const userQuery = User.findById(payload.id);
+    const projectedQuery =
+      typeof userQuery?.select === "function"
+        ? userQuery.select("_id name email role tokenVersion")
+        : userQuery;
     req.user =
-      typeof userQuery?.lean === "function"
-        ? await userQuery.lean()
-        : await userQuery;
+      typeof projectedQuery?.lean === "function"
+        ? await projectedQuery.lean()
+        : await projectedQuery;
 
     // Defense in Depth: Ensure user account exists in database after JWT signature verification.
     // Prevents JWT Session Orphaning if a user account is deleted while token remains valid.
     if (!req.user) {
+      return next(
+        new ErrorResponse("Not Authorized to access this route", 401),
+      );
+    }
+
+    // Revocation check: reject tokens issued before the latest tokenVersion bump
+    const currentTokenVersion = req.user.tokenVersion || 0;
+    if (
+      (payload.tv !== undefined && payload.tv !== currentTokenVersion) ||
+      (payload.tv === undefined && currentTokenVersion > 0)
+    ) {
       return next(
         new ErrorResponse("Not Authorized to access this route", 401),
       );

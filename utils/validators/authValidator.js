@@ -36,10 +36,17 @@ const updatePasswordSchema = z.looseObject({
   newPassword: z.string().regex(passwordRegex, passwordErrorMessage),
 });
 
+const resetTokenParamsSchema = z.object({
+  resettoken: z
+    .string()
+    .regex(/^[0-9a-fA-F]{40}$/, "Invalid reset token format"),
+});
+
 module.exports = {
   registerSchema,
   loginSchema,
   resetPasswordSchema,
+  resetTokenParamsSchema,
   forgotPasswordSchema,
   updateDetailsSchema,
   updatePasswordSchema,

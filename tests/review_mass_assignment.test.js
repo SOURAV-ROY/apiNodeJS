@@ -59,7 +59,7 @@ describe("Review Controller - Mass Assignment Security", () => {
     expect(Review.findByIdAndUpdate).toHaveBeenCalledWith(
       "review123",
       { title: "Updated Review Title" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

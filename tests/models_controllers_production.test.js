@@ -182,7 +182,7 @@ describe("Models, Controllers & Seeder Production Guarantees", () => {
             coordinates: [-71.1047, 42.3505],
           }),
         }),
-        { new: true, runValidators: true },
+        { returnDocument: "after", runValidators: true },
       );
       expect(updateSpy.mock.calls[0][1].address).toBeUndefined();
       expect(res.status).toHaveBeenCalledWith(200);

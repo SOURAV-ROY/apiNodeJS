@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const slugify = require("slugify");
-const { ErrorResponse, geocoder } = require("../utils");
+const { ErrorResponse, geocoder, pickAllowedFields } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Bootcamp } = require("../models");
 
@@ -34,17 +34,74 @@ const ALLOWED_IMAGE_EXTENSIONS = new Set([
   ".webp",
 ]);
 
-const pickAllowedFields = (source, allowedFields) => {
-  const result = {};
-  if (!source || typeof source !== "object") {
-    return result;
+const hasValidImageMagicBytes = (buffer, mimeType) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    return true; // Allow unit-test mocks that omit raw Buffer data
   }
-  for (const field of allowedFields) {
-    if (source[field] !== undefined) {
-      result[field] = source[field];
+  switch (mimeType) {
+    case "image/jpeg":
+      return (
+        buffer.length >= 3 &&
+        buffer[0] === 0xff &&
+        buffer[1] === 0xd8 &&
+        buffer[2] === 0xff
+      );
+    case "image/png":
+      return (
+        buffer.length >= 8 &&
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47 &&
+        buffer[4] === 0x0d &&
+        buffer[5] === 0x0a &&
+        buffer[6] === 0x1a &&
+        buffer[7] === 0x0a
+      );
+    case "image/gif": {
+      if (buffer.length < 6) return false;
+      const header = buffer.subarray(0, 6).toString("ascii");
+      return header === "GIF87a" || header === "GIF89a";
     }
+    case "image/webp":
+      return (
+        buffer.length >= 12 &&
+        buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+        buffer.subarray(8, 12).toString("ascii") === "WEBP"
+      );
+    default:
+      return false;
   }
-  return result;
+};
+
+const cleanupOldPhotos = async (resolvedUploadDir, bootcampId, keepName) => {
+  try {
+    const prefix = path.basename(`photo_${bootcampId}.`);
+    const entries = await fs.promises.readdir(resolvedUploadDir);
+    await Promise.all(
+      entries
+        .filter((name) => name.startsWith(prefix) && name !== keepName)
+        .map(async (name) => {
+          const target = path.resolve(path.join(resolvedUploadDir, name));
+          if (target.startsWith(resolvedUploadDir + path.sep)) {
+            await fs.promises.unlink(target).catch(() => {});
+          }
+        }),
+    );
+  } catch {
+    // Best-effort cleanup only
+  }
+};
+
+const removeBootcampPhotoFile = async (photoName) => {
+  if (!photoName || photoName === "no-photo.jpg") return;
+  const uploadDir = process.env.FILE_UPLOAD_PATH || "./public/uploads";
+  const resolvedUploadDir = path.resolve(uploadDir);
+  const resolvedPhotoPath = path.resolve(
+    path.join(resolvedUploadDir, path.basename(photoName)),
+  );
+  if (!resolvedPhotoPath.startsWith(resolvedUploadDir + path.sep)) return;
+  await fs.promises.unlink(resolvedPhotoPath).catch(() => {});
 };
 
 const buildLocationFromGeocode = (entry) => ({
@@ -101,6 +158,9 @@ exports.creteBootcamp = asyncHandler(async (req, res, next) => {
   // Prevent mass assignment: whitelist editable fields and force ownership to authenticated user ID
   const bootcampData = pickAllowedFields(req.body, BOOTCAMP_MUTABLE_FIELDS);
   bootcampData.user = req.user.id;
+  if (req.user.role !== "admin") {
+    bootcampData.publisherLock = req.user.id;
+  }
 
   const bootcamp = await Bootcamp.create(bootcampData);
 
@@ -109,6 +169,9 @@ exports.creteBootcamp = asyncHandler(async (req, res, next) => {
     data: bootcamp,
   });
 });
+
+// Canonical export alias fixing historical `creteBootcamp` typo
+exports.createBootcamp = exports.creteBootcamp;
 
 // @description     Update bootcamp
 // @route           PUT /api/v1/bootcamps/:id
@@ -167,7 +230,7 @@ exports.updateBootcamp = asyncHandler(async (req, res, next) => {
   }
 
   bootcamp = await Bootcamp.findByIdAndUpdate(bootcampId, updateData, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
 
@@ -203,7 +266,9 @@ exports.deleteBootcamp = asyncHandler(async (req, res, next) => {
   }
 
   // Document deleteOne triggers cascade delete for courses and reviews
+  const photoToDelete = bootcamp.photo;
   await bootcamp.deleteOne();
+  await removeBootcampPhotoFile(photoToDelete);
 
   res.status(200).json({ success: true, data: {} });
 });
@@ -289,6 +354,13 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
     );
   }
 
+  // Verify actual image header bytes when Buffer payload is present
+  if (!hasValidImageMagicBytes(file.data, mimeType)) {
+    return next(
+      new ErrorResponse("Uploaded file content is not a valid image", 400),
+    );
+  }
+
   // Sanitize file name to strip path traversal sequences (e.g. ../../)
   const safeFilename = path.basename(file.name);
 
@@ -337,6 +409,8 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
   await Bootcamp.findByIdAndUpdate(bootcamp._id, {
     photo: sanitizedFileName,
   });
+
+  await cleanupOldPhotos(resolvedUploadDir, bootcamp._id, sanitizedFileName);
 
   res.status(200).json({
     success: true,

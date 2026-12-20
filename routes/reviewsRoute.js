@@ -24,14 +24,20 @@ const {
   commonValidator: { idSchema, querySchema },
 } = require("../utils/validators");
 
+const REVIEW_SORT_FIELDS = ["title", "rating", "createdAt", "updatedAt"];
+
 router
   .route("/")
   .get(
     validate(querySchema, "query"),
-    advancedResults(Review, {
-      path: "bootcamp",
-      select: "name description email phone",
-    }),
+    advancedResults(
+      Review,
+      {
+        path: "bootcamp",
+        select: "name description email phone",
+      },
+      { allowedSortFields: REVIEW_SORT_FIELDS },
+    ),
     getReviews,
   )
   .post(

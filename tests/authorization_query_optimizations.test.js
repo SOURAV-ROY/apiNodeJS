@@ -44,7 +44,7 @@ describe("Pre-Update Authorization Query Optimizations (.select('user').lean())"
     expect(Bootcamp.findByIdAndUpdate).toHaveBeenCalledWith(
       "b1",
       { name: "Updated Bootcamp", slug: "updated-bootcamp" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -112,7 +112,7 @@ describe("Pre-Update Authorization Query Optimizations (.select('user').lean())"
     expect(Course.findByIdAndUpdate).toHaveBeenCalledWith(
       "c1",
       { title: "Updated Course" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -145,7 +145,7 @@ describe("Pre-Update Authorization Query Optimizations (.select('user').lean())"
     expect(Review.findByIdAndUpdate).toHaveBeenCalledWith(
       "r1",
       { title: "Updated Review" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

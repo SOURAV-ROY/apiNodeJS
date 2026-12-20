@@ -51,7 +51,7 @@ describe("User Controller - Mass Assignment Security", () => {
         email: "updated@example.com",
         role: "publisher",
       },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

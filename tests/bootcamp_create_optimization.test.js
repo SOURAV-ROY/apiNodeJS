@@ -45,6 +45,7 @@ describe("Bootcamp Controller - Optimization", () => {
       name: "New Bootcamp",
       address: "123 Main St",
       user: "user123",
+      publisherLock: "user123",
     });
     expect(res.status).toHaveBeenCalledWith(201);
   });

@@ -40,7 +40,7 @@ describe("Auth Controller - updateDetails Security", () => {
     expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
       "user123",
       { email: "newemail@example.com" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -70,7 +70,7 @@ describe("Auth Controller - updateDetails Security", () => {
     expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
       "user123",
       { name: "New Name" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

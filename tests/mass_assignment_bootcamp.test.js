@@ -52,7 +52,7 @@ describe("Bootcamp Controller - Mass Assignment Security", () => {
     expect(Bootcamp.findByIdAndUpdate).toHaveBeenCalledWith(
       "bootcamp123",
       { name: "Updated Bootcamp Name", slug: "updated-bootcamp-name" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

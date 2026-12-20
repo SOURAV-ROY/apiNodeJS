@@ -2,7 +2,7 @@ const express = require("express");
 const {
   getBootcamps,
   getBootcamp,
-  creteBootcamp,
+  createBootcamp,
   updateBootcamp,
   deleteBootcamp,
   getBootcampsInRadius,
@@ -40,10 +40,24 @@ router.get(
   getBootcampsInRadius,
 );
 
+const BOOTCAMP_SORT_FIELDS = [
+  "name",
+  "averageCost",
+  "averageRating",
+  "createdAt",
+  "updatedAt",
+  "housing",
+  "jobAssistance",
+  "jobGuarantee",
+  "acceptGi",
+];
+
 router.get(
   "/",
   validate(querySchema, "query"),
-  advancedResults(Bootcamp, "courses"),
+  advancedResults(Bootcamp, "courses", {
+    allowedSortFields: BOOTCAMP_SORT_FIELDS,
+  }),
   getBootcamps,
 );
 
@@ -52,7 +66,7 @@ router.post(
   protect,
   authorize("admin", "publisher"),
   validate(bootcampSchema),
-  creteBootcamp,
+  createBootcamp,
 );
 
 router.get("/:id", validate(idSchema, "params"), getBootcamp);

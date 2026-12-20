@@ -55,7 +55,7 @@ jobs:
         run: npm ci
 
       - name: Check code formatting
-        run: npx prettier --check index.js db/ middleware/ routes/ controllers/ models/ utils/
+        run: npx prettier --check index.js db/ middleware/ routes/ controllers/ models/ utils/ seeder.js scripts/ tests/
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high

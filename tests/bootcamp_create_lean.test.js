@@ -48,6 +48,7 @@ describe("creteBootcamp Optimization", () => {
     expect(Bootcamp.create).toHaveBeenCalledWith({
       name: "Test Bootcamp",
       user: "user123",
+      publisherLock: "user123",
     });
     expect(res.status).toHaveBeenCalledWith(201);
   });

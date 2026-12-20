@@ -1,6 +1,9 @@
 const { ErrorResponse } = require("../utils");
 const { asyncHandler } = require("../middleware");
-const { User } = require("../models");
+const { User, Bootcamp, Course, Review } = require("../models");
+
+const normalizeEmail = (email) =>
+  typeof email === "string" ? email.trim().toLowerCase() : email;
 
 const stripSensitiveUserFields = (user) => {
   const userObj =
@@ -44,10 +47,7 @@ exports.createUser = asyncHandler(async (req, res, next) => {
   const fieldsToCreate = {
     name:
       typeof req.body.name === "string" ? req.body.name.trim() : req.body.name,
-    email:
-      typeof req.body.email === "string"
-        ? req.body.email.trim()
-        : req.body.email,
+    email: normalizeEmail(req.body.email),
     password: req.body.password,
   };
   if (req.body.role !== undefined) {
@@ -85,17 +85,14 @@ exports.updateUser = asyncHandler(async (req, res, next) => {
       typeof req.body.name === "string" ? req.body.name.trim() : req.body.name;
   }
   if (req.body.email !== undefined) {
-    fieldsToUpdate.email =
-      typeof req.body.email === "string"
-        ? req.body.email.trim()
-        : req.body.email;
+    fieldsToUpdate.email = normalizeEmail(req.body.email);
   }
   if (req.body.role !== undefined) {
     fieldsToUpdate.role = req.body.role;
   }
 
   const user = await User.findByIdAndUpdate(req.params.id, fieldsToUpdate, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
 
@@ -132,6 +129,20 @@ exports.deleteUser = asyncHandler(async (req, res, next) => {
       new ErrorResponse(`User not found with id of ${req.params.id}`, 404),
     );
   }
+
+  // Cascade-delete user's owned resources (bootcamps first so their courses/reviews clear)
+  const ownedBootcamps = await Bootcamp.find({ user: req.params.id });
+  for (const bootcamp of ownedBootcamps) {
+    await bootcamp.deleteOne();
+  }
+  const [remainingCourses, remainingReviews] = await Promise.all([
+    Course.find({ user: req.params.id }),
+    Review.find({ user: req.params.id }),
+  ]);
+  await Promise.all([
+    ...remainingCourses.map((course) => course.deleteOne()),
+    ...remainingReviews.map((review) => review.deleteOne()),
+  ]);
 
   res.status(200).json({
     success: true,

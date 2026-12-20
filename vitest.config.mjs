@@ -1,13 +1,44 @@
 import { defineConfig } from "vitest/config";
 
+const INTEGRATION_TESTS = [
+  "tests/auth.test.js",
+  "tests/bootcamps.test.js",
+  "tests/courses.test.js",
+  "tests/models_controllers_production.test.js",
+  "tests/mongo_session_store_integration.test.js",
+  "tests/reproduce_csrf.test.js",
+  "tests/reviews.test.js",
+  "tests/users.test.js",
+];
+
 export default defineConfig({
   test: {
-    environment: "node",
-    globals: true,
-    include: ["tests/**/*.test.js", "utils/csrf/**/*.test.js"],
-    globalSetup: ["./tests/globalSetup.mjs"],
-    fileParallelism: false,
-    testTimeout: 30000,
-    hookTimeout: 30000,
+    projects: [
+      {
+        test: {
+          name: "unit",
+          environment: "node",
+          globals: true,
+          include: ["tests/**/*.test.js", "utils/csrf/**/*.test.js"],
+          exclude: INTEGRATION_TESTS,
+          fileParallelism: true,
+          maxWorkers: 4,
+          testTimeout: 30000,
+          hookTimeout: 30000,
+        },
+      },
+      {
+        test: {
+          name: "integration",
+          environment: "node",
+          globals: true,
+          include: INTEGRATION_TESTS,
+          globalSetup: ["./tests/globalSetup.mjs"],
+          fileParallelism: false,
+          testTimeout: 30000,
+          hookTimeout: 30000,
+        },
+      },
+    ],
   },
 });

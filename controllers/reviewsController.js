@@ -1,21 +1,8 @@
-const { ErrorResponse } = require("../utils");
+const { ErrorResponse, pickAllowedFields } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Review, Bootcamp } = require("../models");
 
 const REVIEW_MUTABLE_FIELDS = ["title", "text", "rating"];
-
-const pickAllowedFields = (source, allowedFields) => {
-  const result = {};
-  if (!source || typeof source !== "object") {
-    return result;
-  }
-  for (const field of allowedFields) {
-    if (source[field] !== undefined) {
-      result[field] = source[field];
-    }
-  }
-  return result;
-};
 
 // @description     Get Reviews
 // @route           GET /api/v1/reviews
@@ -23,9 +10,22 @@ const pickAllowedFields = (source, allowedFields) => {
 // @access          Public
 exports.getReviews = asyncHandler(async (req, res, next) => {
   if (req.params.bootcampId) {
-    const reviews = await Review.find({
+    const parsedPage = parseInt(req.query?.page, 10);
+    const page =
+      Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const parsedLimit = parseInt(req.query?.limit, 10);
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit >= 1
+        ? Math.min(parsedLimit, 50)
+        : 50;
+
+    let reviewsQuery = Review.find({
       bootcamp: req.params.bootcampId,
-    }).lean();
+    });
+    if (typeof reviewsQuery?.skip === "function") {
+      reviewsQuery = reviewsQuery.skip((page - 1) * limit).limit(limit);
+    }
+    const reviews = await reviewsQuery.lean();
 
     return res.status(200).json({
       success: true,
@@ -126,7 +126,7 @@ exports.updateReview = asyncHandler(async (req, res, next) => {
   const fieldsToUpdate = pickAllowedFields(req.body, REVIEW_MUTABLE_FIELDS);
 
   review = await Review.findByIdAndUpdate(req.params.id, fieldsToUpdate, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
 
@@ -134,6 +134,15 @@ exports.updateReview = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(`No Review Found With The ID Of ${req.params.id}`, 404),
     );
+  }
+
+  // findByIdAndUpdate bypasses post("save"), so recalculate averageRating when rating changes
+  if (
+    fieldsToUpdate.rating !== undefined &&
+    review.bootcamp &&
+    typeof Review.getAverageRating === "function"
+  ) {
+    await Review.getAverageRating(review.bootcamp);
   }
 
   res.status(200).json({

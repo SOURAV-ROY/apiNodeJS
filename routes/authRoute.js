@@ -29,6 +29,7 @@ const {
     registerSchema,
     loginSchema,
     resetPasswordSchema,
+    resetTokenParamsSchema,
     forgotPasswordSchema,
     updateDetailsSchema,
     updatePasswordSchema,
@@ -63,6 +64,7 @@ router.post(
 router.put(
   "/resetpassword/:resettoken",
   resetPasswordLimiter,
+  validate(resetTokenParamsSchema, "params"),
   validate(resetPasswordSchema),
   resetPassword,
 );

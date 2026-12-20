@@ -54,7 +54,7 @@ describe("authController - Missing User Security Checks", () => {
       expect(User.findByIdAndUpdate).toHaveBeenCalledWith(
         "missinguser123",
         { name: "New Name" },
-        { new: true, runValidators: true },
+        { returnDocument: "after", runValidators: true },
       );
       expect(next).toHaveBeenCalledWith(expect.any(ErrorResponse));
 

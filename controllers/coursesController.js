@@ -1,4 +1,4 @@
-const { ErrorResponse } = require("../utils");
+const { ErrorResponse, pickAllowedFields } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Course, Bootcamp } = require("../models");
 
@@ -11,28 +11,28 @@ const COURSE_MUTABLE_FIELDS = [
   "scholarshipsAvailable",
 ];
 
-const pickAllowedFields = (source, allowedFields) => {
-  const result = {};
-  if (!source || typeof source !== "object") {
-    return result;
-  }
-  for (const field of allowedFields) {
-    if (source[field] !== undefined) {
-      result[field] = source[field];
-    }
-  }
-  return result;
-};
-
 // @description     Get all courses
 // @route           GET /api/v1/courses
 // @route           GET /api/v1/bootcamps/:bootcampId/courses
 // @access          Public
 exports.getCourses = asyncHandler(async (req, res, next) => {
   if (req.params.bootcampId) {
-    const courses = await Course.find({
+    const parsedPage = parseInt(req.query?.page, 10);
+    const page =
+      Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const parsedLimit = parseInt(req.query?.limit, 10);
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit >= 1
+        ? Math.min(parsedLimit, 50)
+        : 50;
+
+    let coursesQuery = Course.find({
       bootcamp: req.params.bootcampId,
-    }).lean();
+    });
+    if (typeof coursesQuery?.skip === "function") {
+      coursesQuery = coursesQuery.skip((page - 1) * limit).limit(limit);
+    }
+    const courses = await coursesQuery.lean();
 
     return res.status(200).json({
       success: true,
@@ -148,7 +148,7 @@ exports.updateCourse = asyncHandler(async (req, res, next) => {
   const fieldsToUpdate = pickAllowedFields(req.body, COURSE_MUTABLE_FIELDS);
 
   course = await Course.findByIdAndUpdate(req.params.id, fieldsToUpdate, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
 
@@ -156,6 +156,15 @@ exports.updateCourse = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(`No Course found with id ${req.params.id}`, 404),
     );
+  }
+
+  // findByIdAndUpdate bypasses post("save"), so recalculate averageCost when tuition changes
+  if (
+    fieldsToUpdate.tuition !== undefined &&
+    course.bootcamp &&
+    typeof Course.getAverageCost === "function"
+  ) {
+    await Course.getAverageCost(course.bootcamp);
   }
 
   res.status(200).json({

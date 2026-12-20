@@ -28,106 +28,129 @@ const transformFilterOperators = (value, depth = 0) => {
   return value;
 };
 
-const advancedResults = (model, populate) => async (req, res, next) => {
-  let query;
+const advancedResults =
+  (model, populate, options = {}) =>
+  async (req, res, next) => {
+    const allowedSortFields = Array.isArray(options.allowedSortFields)
+      ? new Set(options.allowedSortFields)
+      : null;
+    const defaultSort = options.defaultSort || "-createdAt";
 
-  // Copy req.query ****************************************************
-  const reqQuery = { ...req.query };
+    let query;
 
-  // Sanitize reqQuery in-place to remove MongoDB operators (e.g. $where, $gt)
-  mongoSanitize.sanitize(reqQuery);
+    // Copy req.query ****************************************************
+    const reqQuery = { ...req.query };
 
-  // Fields to exclude **************************************************
-  const removeField = ["select", "sort", "page", "limit"];
-  removeField.forEach((param) => delete reqQuery[param]);
+    // Sanitize reqQuery in-place to remove MongoDB operators (e.g. $where, $gt)
+    mongoSanitize.sanitize(reqQuery);
 
-  // Transform allowed comparison operator keys without mutating string values
-  const parsedQuery = transformFilterOperators(reqQuery);
+    // Fields to exclude **************************************************
+    const removeField = ["select", "sort", "page", "limit"];
+    removeField.forEach((param) => delete reqQuery[param]);
 
-  // Finding Resource *************************************************
-  query = model.find(parsedQuery);
+    // Transform allowed comparison operator keys without mutating string values
+    const parsedQuery = transformFilterOperators(reqQuery);
 
-  // Select Fields ****************************************************
-  if (req.query.select && typeof req.query.select === "string") {
-    const fields = req.query.select
-      .split(",")
-      .map((field) => field.trim())
-      .filter((field) => {
-        // Prevent callers from pulling select:false or sensitive fields (e.g. +password, password)
-        if (!field || field.startsWith("+")) return false;
-        if (field.startsWith("-")) return true;
-        return !BLOCKED_SELECT_FIELDS.has(field);
-      })
-      .join(" ");
+    // Finding Resource *************************************************
+    query = model.find(parsedQuery);
 
-    if (fields) {
-      query = query.select(fields);
+    // Select Fields ****************************************************
+    if (req.query.select && typeof req.query.select === "string") {
+      const fields = req.query.select
+        .split(",")
+        .map((field) => field.trim())
+        .filter((field) => {
+          // Prevent callers from pulling select:false or sensitive fields (e.g. +password, password)
+          if (!field || field.startsWith("+")) return false;
+          if (field.startsWith("-")) return true;
+          return !BLOCKED_SELECT_FIELDS.has(field);
+        })
+        .join(" ");
+
+      if (fields) {
+        query = query.select(fields);
+      }
     }
-  }
 
-  // Sort Fields ******************************************************
-  if (req.query.sort && typeof req.query.sort === "string") {
-    const sortBy = req.query.sort.split(",").join(" ");
-    query = query.sort(sortBy);
-  } else {
-    query = query.sort("-createdAt");
-  }
+    // Sort Fields (restricted to allowedSortFields when configured) ****
+    if (req.query.sort && typeof req.query.sort === "string") {
+      const sortTokens = req.query.sort
+        .split(",")
+        .map((token) => token.trim())
+        .filter((token) => {
+          if (!token) return false;
+          const bare = token.replace(/^-/, "");
+          if (BLOCKED_SELECT_FIELDS.has(bare)) return false;
+          return allowedSortFields ? allowedSortFields.has(bare) : true;
+        });
 
-  // Pagination (safely clamped: page >= 1, 1 <= limit <= 50) **********
-  const parsedPage = parseInt(req.query.page, 10);
-  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
-  const parsedLimit = parseInt(req.query.limit, 10);
-  const limit =
-    Number.isFinite(parsedLimit) && parsedLimit >= 1
-      ? Math.min(parsedLimit, 50)
-      : 5;
+      query = query.sort(
+        sortTokens.length ? sortTokens.join(" ") : defaultSort,
+      );
+    } else {
+      query = query.sort(defaultSort);
+    }
 
-  const startIndex = (page - 1) * limit;
-  const endIndex = page * limit;
+    // Pagination (safely clamped: page >= 1, 1 <= limit <= 50) **********
+    const parsedPage = parseInt(req.query.page, 10);
+    const page =
+      Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit >= 1
+        ? Math.min(parsedLimit, 50)
+        : 5;
 
-  query = query.skip(startIndex).limit(limit);
+    const startIndex = (page - 1) * limit;
+    const endIndex = page * limit;
 
-  if (populate) {
-    query = query.populate(populate);
-  }
+    query = query.skip(startIndex).limit(limit);
 
-  // Chain .lean() once to bypass Mongoose document hydration for read-only paginated results
-  query = query.lean();
+    if (populate) {
+      query = query.populate(populate);
+    }
 
-  // Execute total count and main query concurrently via Promise.all
-  const [total, results] = await Promise.all([
-    model.countDocuments(parsedQuery),
-    query,
-  ]);
+    // Chain .lean() once to bypass Mongoose document hydration for read-only paginated results
+    query = query.lean();
 
-  // Pagination Result ************************************************
-  const pagination = {};
+    // Use O(1) estimatedDocumentCount() when no filters are supplied
+    const countPromise =
+      Object.keys(parsedQuery).length === 0 &&
+      typeof model.estimatedDocumentCount === "function"
+        ? model.estimatedDocumentCount()
+        : model.countDocuments(parsedQuery);
 
-  if (endIndex < total) {
-    pagination.next = {
-      page: page + 1,
-      limit,
+    // Execute total count and main query concurrently via Promise.all
+    const [total, results] = await Promise.all([countPromise, query]);
+
+    // Pagination Result ************************************************
+    const pagination = {};
+
+    if (endIndex < total) {
+      pagination.next = {
+        page: page + 1,
+        limit,
+      };
+    }
+    if (startIndex > 0) {
+      pagination.prev = {
+        page: page - 1,
+        limit,
+      };
+    }
+
+    const totalPages = Math.ceil(total / limit);
+
+    res.advancedResults = {
+      success: true,
+      total,
+      totalPages,
+      count: results.length,
+      pagination,
+      data: results,
     };
-  }
-  if (startIndex > 0) {
-    pagination.prev = {
-      page: page - 1,
-      limit,
-    };
-  }
 
-  const totalPages = Math.ceil(total / limit);
-
-  res.advancedResults = {
-    success: true,
-    total,
-    totalPages,
-    count: results.length,
-    pagination,
-    data: results,
+    next();
   };
-
-  next();
-};
 
 module.exports = advancedResults;

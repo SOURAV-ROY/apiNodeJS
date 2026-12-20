@@ -1,6 +1,8 @@
+const crypto = require("crypto");
+
 // Structured request logger — emits JSON similar to error logger
 const SENSITIVE =
-  /(password|passwd|pwd|token|access_token|secret|ssn|card|cvc|cvv|authorization|cookie|csrf)/i;
+  /(password|passwd|pwd|token|access_token|secret|ssn|card|cvc|cvv|authorization|cookie|csrf|api[_-]?key)/i;
 
 const redact = (obj) => {
   if (!obj || typeof obj !== "object") return obj;
@@ -40,6 +42,13 @@ const requestLogger = (req, res, next) => {
   if (process.env.NODE_ENV === "test") return next();
 
   const start = process.hrtime.bigint();
+  const reqHeaders = req.headers || {};
+  const requestId =
+    reqHeaders["x-request-id"] ||
+    (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "unknown");
+  if (typeof res.setHeader === "function") {
+    res.setHeader("X-Request-Id", requestId);
+  }
   let logged = false;
 
   const onFinish = () => {
@@ -78,7 +87,7 @@ const requestLogger = (req, res, next) => {
           (req.connection && req.connection.remoteAddress) ||
           null,
         userAgent: req.get && req.get("user-agent"),
-        source: reqHeaders["x-request-id"] || "unknown",
+        source: requestId,
         params: redact(req.params || {}),
         query: redact(req.query || {}),
         body: isMultipart
@@ -90,7 +99,9 @@ const requestLogger = (req, res, next) => {
       const headers = { ...reqHeaders };
       if (headers.authorization) headers.authorization = "[REDACTED]";
       if (headers.cookie) headers.cookie = "[REDACTED]";
+      if (headers["set-cookie"]) headers["set-cookie"] = "[REDACTED]";
       if (headers["x-csrf-token"]) headers["x-csrf-token"] = "[REDACTED]";
+      if (headers["x-api-key"]) headers["x-api-key"] = "[REDACTED]";
       logEntry.headers = headers;
 
       // Emit as JSON so ingestion systems can parse it

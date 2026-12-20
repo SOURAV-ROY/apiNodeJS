@@ -98,7 +98,7 @@ describe("User Controller - Mass Assignment Security", () => {
           role: "user",
         },
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
         },
       );

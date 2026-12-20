@@ -53,7 +53,7 @@ describe("Course Controller - Mass Assignment Security", () => {
     expect(Course.findByIdAndUpdate).toHaveBeenCalledWith(
       "course123",
       { title: "Updated Course Title" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

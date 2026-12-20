@@ -23,6 +23,8 @@ const UserSchema = new mongoose.Schema(
       type: String,
       required: [true, "Please Add A An email"],
       unique: true,
+      lowercase: true,
+      trim: true,
       match: [EMAIL_REGEX, "Please add a valid email"],
     },
     // Security control: Include 'admin' in role enum for proper RBAC validation during user administration
@@ -45,11 +47,17 @@ const UserSchema = new mongoose.Schema(
       type: Date,
       select: false,
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
   },
 );
+
+UserSchema.index({ createdAt: -1 });
 
 // Encrypt password using bcryptjs **********************
 UserSchema.pre("save", async function () {
@@ -63,7 +71,11 @@ UserSchema.pre("save", async function () {
 
 // Sign JWT and Return *********************************
 UserSchema.methods.getSignedJwtToken = async function () {
-  return new SignJWT({ id: this._id.toString(), name: this.name })
+  return new SignJWT({
+    id: this._id.toString(),
+    name: this.name,
+    tv: this.tokenVersion || 0,
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(process.env.JWT_EXPIRE || "30d")

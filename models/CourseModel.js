@@ -48,9 +48,13 @@ const CourseSchema = new mongoose.Schema(
   },
 );
 
+CourseSchema.index({ createdAt: -1 });
+
 // Static method to get avg of course tuition ********
 CourseSchema.statics.getAverageCost = async function (bootcampId) {
-  console.log(chalk.blue("Calculate Average Cost..."));
+  if (process.env.NODE_ENV !== "test") {
+    console.log(chalk.blue("Calculate Average Cost..."));
+  }
 
   const obj = await this.aggregate([
     {
@@ -63,7 +67,6 @@ CourseSchema.statics.getAverageCost = async function (bootcampId) {
       },
     },
   ]);
-  console.log(obj);
 
   try {
     if (obj.length) {
@@ -77,7 +80,7 @@ CourseSchema.statics.getAverageCost = async function (bootcampId) {
       });
     }
   } catch (errors) {
-    console.log(errors);
+    console.error("Failed to update bootcamp averageCost:", errors.message);
   }
 };
 

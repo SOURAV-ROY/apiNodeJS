@@ -2,7 +2,6 @@ const advancedResults = require("./advancedResults");
 const asyncHandler = require("./async");
 const { protect, authorize } = require("./auth");
 const errorHandler = require("./error");
-const logger = require("./logger");
 const {
   createRateLimiter,
   globalLimiter,
@@ -20,7 +19,6 @@ module.exports = {
   protect,
   authorize,
   errorHandler,
-  logger,
   createRateLimiter,
   globalLimiter,
   forgotPasswordLimiter,

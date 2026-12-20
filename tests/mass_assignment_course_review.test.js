@@ -62,7 +62,7 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     expect(Course.findByIdAndUpdate).toHaveBeenCalledWith(
       "course123",
       { title: "Updated Course Title" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -110,7 +110,7 @@ describe("Mass Assignment Security - Courses and Reviews", () => {
     expect(Review.findByIdAndUpdate).toHaveBeenCalledWith(
       "review123",
       { title: "Updated Review Title" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

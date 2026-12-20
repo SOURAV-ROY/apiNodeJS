@@ -43,7 +43,7 @@ describe("updateBootcamp Optimization & Security", () => {
     expect(Bootcamp.findByIdAndUpdate).toHaveBeenCalledWith(
       "b1",
       { name: "Updated Name", slug: "updated-name" },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({

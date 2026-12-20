@@ -12,6 +12,7 @@ const {
 const {
   getBootcamps,
   getBootcamp,
+  createBootcamp,
   creteBootcamp,
   updateBootcamp,
   deleteBootcamp,
@@ -52,6 +53,7 @@ module.exports = {
   getCsrfToken,
   getBootcamps,
   getBootcamp,
+  createBootcamp,
   creteBootcamp,
   updateBootcamp,
   deleteBootcamp,

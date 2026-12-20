@@ -51,7 +51,7 @@ describe("Admin Self-Demotion Prevention", () => {
       "user456",
       { role: "publisher" },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -77,7 +77,7 @@ describe("Admin Self-Demotion Prevention", () => {
       "admin123",
       { name: "New Admin Name" },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );

@@ -5,6 +5,7 @@ const dotenv = require("dotenv");
 const morgan = require("morgan");
 const mongoSanitize = require("express-mongo-sanitize");
 const helmet = require("helmet");
+const compression = require("compression");
 const hpp = require("hpp");
 const cors = require("cors");
 const lusca = require("lusca");
@@ -83,8 +84,65 @@ const app = express();
 // Trust one reverse proxy hop (safe for Vercel / reverse proxy deployments)
 app.set("trust proxy", 1);
 
-// Body Parser **********************************************************
-app.use(express.json());
+// Set Security Headers & Response Compression **************************
+app.use(helmet());
+app.use(compression());
+
+// Configurable CORS Allowlist ******************************************
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  : [];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow non-browser / same-origin requests with no Origin header (curl, Supertest, server-to-server)
+    if (!origin) return callback(null, true);
+    if (corsOrigins.length > 0) {
+      return callback(null, corsOrigins.includes(origin));
+    }
+    if (!isProduction) return callback(null, true);
+    // Deny cross-origin browser requests in production when CORS_ORIGIN is unset
+    return callback(null, false);
+  },
+  credentials: true,
+  optionsSuccessStatus: 200,
+};
+app.use(cors(corsOptions));
+
+// Liveness & Readiness Probes (bypass rate limit, logger, and session) *
+const DB_STATES = {
+  0: "disconnected",
+  1: "connected",
+  2: "connecting",
+  3: "disconnecting",
+};
+
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    success: true,
+    status: "ok",
+    db: DB_STATES[mongoose.connection.readyState] || "unknown",
+  });
+});
+
+app.get("/ready", (req, res) => {
+  const readyState = mongoose.connection.readyState;
+  const db = DB_STATES[readyState] || "unknown";
+  const isReady = readyState === 1;
+  res.status(isReady ? 200 : 503).json({
+    success: isReady,
+    status: isReady ? "ready" : "not_ready",
+    db,
+  });
+});
+
+// Static Assets (bypass rate limit, sanitizer, logger, and session) ***
+app.use(express.static(path.join(__dirname, "public")));
+
+// Body Parser (explicit payload limit) *********************************
+app.use(express.json({ limit: "100kb" }));
 
 // Cookie Parser ********************************************************
 app.use(cookieParser());
@@ -117,13 +175,9 @@ app.use(
 app.use((req, res, next) => {
   if (req.body) mongoSanitize.sanitize(req.body);
   if (req.params) mongoSanitize.sanitize(req.params);
-  if (req.headers) mongoSanitize.sanitize(req.headers);
   if (req.query) mongoSanitize.sanitize(req.query);
   next();
 });
-
-// Set Security Headers *************************************************
-app.use(helmet());
 
 // Global Rate Limiting (centralized in middleware/rateLimiter.js) ******
 app.use(globalLimiter);
@@ -131,30 +185,7 @@ app.use(globalLimiter);
 // Prevent HTTP param pollution *****************************************
 app.use(hpp());
 
-// Configurable CORS Allowlist ******************************************
-const corsOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean)
-  : [];
-
-const corsOptions = {
-  origin: (origin, callback) => {
-    // Allow non-browser / same-origin requests with no Origin header (curl, Supertest, server-to-server)
-    if (!origin) return callback(null, true);
-    if (corsOrigins.length > 0) {
-      return callback(null, corsOrigins.includes(origin));
-    }
-    if (!isProduction) return callback(null, true);
-    // Deny cross-origin browser requests in production when CORS_ORIGIN is unset
-    return callback(null, false);
-  },
-  credentials: true,
-  optionsSuccessStatus: 200,
-};
-app.use(cors(corsOptions));
-
-// Session configuration (MongoStore outside test when MONGO_URI is set)
+// Session configuration (reuses Mongoose client pool outside test)
 const sessionSecret = process.env.SESSION_SECRET;
 const sessionOptions = {
   secret: sessionSecret,
@@ -172,8 +203,16 @@ if (
   (!isTest || process.env.TEST_USE_MONGO_STORE === "true") &&
   process.env.MONGO_URI
 ) {
+  const clientPromise = connectDB().then((conn) =>
+    conn && conn.connection && typeof conn.connection.getClient === "function"
+      ? conn.connection.getClient()
+      : null,
+  );
+  // Avoid unhandled rejection warnings if initial DB connection fails before session use
+  clientPromise.catch(() => {});
+
   sessionOptions.store = MongoStore.create({
-    mongoUrl: process.env.MONGO_URI,
+    clientPromise,
     collectionName: "sessions",
     ttl: 14 * 24 * 60 * 60, // 14 days
     autoRemove: "native",
@@ -190,28 +229,9 @@ if (process.env.NODE_ENV !== "development") {
   app.use(lusca.csrf());
 }
 
-// Set Static Folder ****************************************************
-app.use(express.static(path.join(__dirname, "public")));
-
 // Home Page ************************************************************
 app.get("/", (req, res) => {
   res.send("<h1>Bootcamp Home Page</h1>");
-});
-
-// Health Check Endpoint (no secrets exposed) ***************************
-const DB_STATES = {
-  0: "disconnected",
-  1: "connected",
-  2: "connecting",
-  3: "disconnecting",
-};
-
-app.get("/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    status: "ok",
-    db: DB_STATES[mongoose.connection.readyState] || "unknown",
-  });
 });
 
 // Ensure cached DB connection is ready on API routes in serverless cold starts
