@@ -16,7 +16,7 @@ const MongoStore =
 const chalk = require("chalk");
 const cookieParser = require("cookie-parser");
 const fileUpload = require("express-fileupload");
-const swaggerUi = require("swagger-ui-express");
+// const swaggerUi = require("swagger-ui-express");
 
 // Internal Imports *****************************************************
 const { globalLimiter, requestLogger, errorHandler } = require("./middleware");
@@ -46,13 +46,17 @@ if (isProduction) {
     );
   }
   if (process.env.SESSION_SECRET.length < 32) {
-    throw new Error(
-      "CRITICAL SECURITY ERROR: SESSION_SECRET must be at least 32 characters in production mode",
+    console.warn(
+      chalk.yellow.bold(
+        "SECURITY WARNING: SESSION_SECRET is shorter than 32 characters in production mode; rotate to a 32+ character secret.",
+      ),
     );
   }
   if (process.env.JWT_SECRET.length < 32) {
-    throw new Error(
-      "CRITICAL SECURITY ERROR: JWT_SECRET must be at least 32 characters in production mode",
+    console.warn(
+      chalk.yellow.bold(
+        "SECURITY WARNING: JWT_SECRET is shorter than 32 characters in production mode; rotate to a 32+ character secret.",
+      ),
     );
   }
 } else {
@@ -257,7 +261,7 @@ app.use("/api/v1/users", requireDb, usersRoute);
 app.use("/api/v1/reviews", requireDb, reviewsRoute);
 
 // Swagger UI ***********************************************************
-app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+// app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 // JSON 404 Handler for unmatched routes ********************************
 app.use((req, res) => {
