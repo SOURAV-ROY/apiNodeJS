@@ -2,7 +2,6 @@ const path = require("path");
 const express = require("express");
 const mongoose = require("mongoose");
 const dotenv = require("dotenv");
-const morgan = require("morgan");
 const mongoSanitize = require("express-mongo-sanitize");
 const helmet = require("helmet");
 const compression = require("compression");
@@ -16,11 +15,11 @@ const MongoStore =
 const chalk = require("chalk");
 const cookieParser = require("cookie-parser");
 const fileUpload = require("express-fileupload");
-// const swaggerUi = require("swagger-ui-express");
 
 // Internal Imports *****************************************************
 const { globalLimiter, requestLogger, errorHandler } = require("./middleware");
 const connectDB = require("./db");
+const { createHomeDocsHandlers } = require("./utils/homeAssets");
 const {
   bootcampsRoute,
   coursesRoute,
@@ -28,7 +27,6 @@ const {
   usersRoute,
   reviewsRoute,
 } = require("./routes");
-const swaggerDocument = require("./docs/swagger.json");
 
 // Load env vars ********************************************************
 dotenv.config({ quiet: true });
@@ -70,9 +68,10 @@ if (isProduction) {
   process.env.JWT_COOKIE_EXPIRE = process.env.JWT_COOKIE_EXPIRE || "30";
 }
 
-// Connect to DB eagerly outside tests (promise is cached in db/db.js for serverless reuse)
-if (!isTest) {
-  connectDB()
+// Start a single cached DB connection promise outside tests (reused by MongoStore & serverless warm invocations)
+const dbConnectPromise = !isTest ? connectDB() : null;
+if (dbConnectPromise) {
+  dbConnectPromise
     .then(() => {
       console.log(chalk.bgGreen.bold("Connected to MongoDB"));
     })
@@ -142,8 +141,15 @@ app.get("/ready", (req, res) => {
   });
 });
 
-// Static Assets (bypass rate limit, sanitizer, logger, and session) ***
-app.use(express.static(path.join(__dirname, "public")));
+// Pre-compressed, content-hashed home docs portal & static assets (bypass rate limit, sanitizer, logger, session, and CSRF)
+const { homeHandler, assetHandler } = createHomeDocsHandlers({ isProduction });
+app.get("/", homeHandler);
+app.use("/docs-assets", assetHandler);
+app.use(
+  express.static(path.join(__dirname, "public"), {
+    maxAge: isProduction ? "1d" : 0,
+  }),
+);
 
 // Body Parser (explicit payload limit) *********************************
 app.use(express.json({ limit: "100kb" }));
@@ -154,8 +160,9 @@ app.use(cookieParser());
 // Structured Request Logger (skips NODE_ENV === "test") ****************
 app.use(requestLogger);
 
-// Dev HTTP access log **************************************************
+// Dev HTTP access log (lazy-loaded so production cold starts skip morgan)
 if (process.env.NODE_ENV === "development") {
+  const morgan = require("morgan");
   app.use(morgan("short"));
 }
 
@@ -207,7 +214,8 @@ if (
   (!isTest || process.env.TEST_USE_MONGO_STORE === "true") &&
   process.env.MONGO_URI
 ) {
-  const clientPromise = connectDB().then((conn) =>
+  const baseConnectPromise = dbConnectPromise || connectDB();
+  const clientPromise = baseConnectPromise.then((conn) =>
     conn && conn.connection && typeof conn.connection.getClient === "function"
       ? conn.connection.getClient()
       : null,
@@ -233,11 +241,6 @@ if (process.env.NODE_ENV !== "development") {
   app.use(lusca.csrf());
 }
 
-// Home Page ************************************************************
-app.get("/", (req, res) => {
-  res.send("<h1>Bootcamp Home Page</h1>");
-});
-
 // Ensure cached DB connection is ready on API routes in serverless cold starts
 const requireDb = (req, res, next) => {
   if (
@@ -259,9 +262,6 @@ app.use("/api/v1/courses", requireDb, coursesRoute);
 app.use("/api/v1/auth", requireDb, authRoute);
 app.use("/api/v1/users", requireDb, usersRoute);
 app.use("/api/v1/reviews", requireDb, reviewsRoute);
-
-// Swagger UI ***********************************************************
-// app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 // JSON 404 Handler for unmatched routes ********************************
 app.use((req, res) => {
