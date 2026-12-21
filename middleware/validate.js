@@ -1,3 +1,4 @@
+const { StatusCodes } = require("http-status-codes");
 const ErrorResponse = require("../utils/ErrorResponse");
 
 const validate =
@@ -13,7 +14,14 @@ const validate =
           errors[key] = issue.message;
         }
       }
-      return next(new ErrorResponse("Validation Error", 400, errors, property));
+      return next(
+        new ErrorResponse(
+          "Validation Error",
+          StatusCodes.BAD_REQUEST,
+          errors,
+          property,
+        ),
+      );
     }
 
     next();

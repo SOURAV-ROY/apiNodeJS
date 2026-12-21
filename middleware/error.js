@@ -1,3 +1,4 @@
+const { StatusCodes } = require("http-status-codes");
 const ErrorResponse = require("../utils/ErrorResponse");
 
 const errorHandler = (err, req, res, next) => {
@@ -22,36 +23,43 @@ const errorHandler = (err, req, res, next) => {
   console.error(JSON.stringify(logEntry));
 
   if (err.name === "CastError") {
-    error = new ErrorResponse("Resource Not Found", 404);
+    error = new ErrorResponse("Resource Not Found", StatusCodes.NOT_FOUND);
   }
 
   // Mongoose Duplicate Key Error ****************************************
   if (err.code === 11000) {
-    error = new ErrorResponse("Duplicate field value entered", 400);
+    error = new ErrorResponse(
+      "Duplicate field value entered",
+      StatusCodes.BAD_REQUEST,
+    );
   }
 
   // Mongoose Validation Error *******************************************
   if (err.name === "ValidationError") {
     const message = Object.values(err.errors).map((val) => val.message);
-    error = new ErrorResponse(message, 400);
+    error = new ErrorResponse(message, StatusCodes.BAD_REQUEST);
   }
 
   // Malformed JSON request body
   if (
     err instanceof SyntaxError &&
-    (err.status === 400 || err.statusCode === 400) &&
+    (err.status === StatusCodes.BAD_REQUEST ||
+      err.statusCode === StatusCodes.BAD_REQUEST) &&
     "body" in err
   ) {
-    error = new ErrorResponse("Invalid JSON payload", 400);
+    error = new ErrorResponse("Invalid JSON payload", StatusCodes.BAD_REQUEST);
   }
 
   // Payload too large (body-parser or express-fileupload)
   if (
-    err.status === 413 ||
-    err.statusCode === 413 ||
+    err.status === StatusCodes.REQUEST_TOO_LONG ||
+    err.statusCode === StatusCodes.REQUEST_TOO_LONG ||
     err.type === "entity.too.large"
   ) {
-    error = new ErrorResponse("Payload too large", 413);
+    error = new ErrorResponse(
+      "Payload too large",
+      StatusCodes.REQUEST_TOO_LONG,
+    );
   }
 
   const response = {
@@ -62,7 +70,9 @@ const errorHandler = (err, req, res, next) => {
     response.source = error.source;
   }
 
-  res.status(error.statusCode || 500).json(response);
+  res
+    .status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR)
+    .json(response);
 };
 
 module.exports = errorHandler;

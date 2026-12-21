@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
+const { StatusCodes } = require("http-status-codes");
 const { ErrorResponse, sendMail } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { User } = require("../models");
@@ -28,7 +29,7 @@ exports.register = asyncHandler(async (req, res, next) => {
     password,
   });
 
-  await sendTokenResponse(user, 200, res);
+  await sendTokenResponse(user, StatusCodes.OK, res);
 });
 
 // @description     Login User
@@ -40,7 +41,12 @@ exports.login = asyncHandler(async (req, res, next) => {
 
   // Validate Email & Password **************************************************
   if (!email || !password) {
-    return next(new ErrorResponse("Please provide an email and password", 400));
+    return next(
+      new ErrorResponse(
+        "Please provide an email and password",
+        StatusCodes.BAD_REQUEST,
+      ),
+    );
   }
 
   // Check For User *************************************************************
@@ -48,16 +54,20 @@ exports.login = asyncHandler(async (req, res, next) => {
   if (!user) {
     // Perform dummy comparison to resist timing-based email enumeration
     await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
-    return next(new ErrorResponse("Invalid credentials", 401));
+    return next(
+      new ErrorResponse("Invalid credentials", StatusCodes.UNAUTHORIZED),
+    );
   }
 
   // Check if password matches ***************************************************
   const isMatch = await user.matchPassword(password);
   if (!isMatch) {
-    return next(new ErrorResponse("Invalid credentials", 401));
+    return next(
+      new ErrorResponse("Invalid credentials", StatusCodes.UNAUTHORIZED),
+    );
   }
 
-  await sendTokenResponse(user, 200, res);
+  await sendTokenResponse(user, StatusCodes.OK, res);
 });
 
 // @description     Logout User / Clear Cookie
@@ -78,7 +88,7 @@ exports.logout = asyncHandler(async (req, res, next) => {
 
   res.cookie("token", "none", options);
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: {},
   });
@@ -94,11 +104,14 @@ exports.getMe = asyncHandler(async (req, res, next) => {
   // Prevent Denial of Service / TypeError if user document is not found
   if (!user) {
     return next(
-      new ErrorResponse(`User not found with id of ${req.user.id}`, 404),
+      new ErrorResponse(
+        `User not found with id of ${req.user.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: user,
   });
@@ -127,11 +140,14 @@ exports.updateDetails = asyncHandler(async (req, res, next) => {
   // Prevent Denial of Service / TypeError if user document is not found
   if (!user) {
     return next(
-      new ErrorResponse(`User not found with id of ${req.user.id}`, 404),
+      new ErrorResponse(
+        `User not found with id of ${req.user.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: user,
   });
@@ -146,20 +162,25 @@ exports.updatePassword = asyncHandler(async (req, res, next) => {
   // Prevent Denial of Service / TypeError if user document is not found
   if (!user) {
     return next(
-      new ErrorResponse(`User not found with id of ${req.user.id}`, 404),
+      new ErrorResponse(
+        `User not found with id of ${req.user.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
   //Check Current Password **********************************************
   if (!(await user.matchPassword(req.body.currentPassword))) {
-    return next(new ErrorResponse("Password is Incorrect", 401));
+    return next(
+      new ErrorResponse("Password is Incorrect", StatusCodes.UNAUTHORIZED),
+    );
   }
 
   user.password = req.body.newPassword;
   user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
-  await sendTokenResponse(user, 200, res);
+  await sendTokenResponse(user, StatusCodes.OK, res);
 });
 
 // @description     Forgot Password
@@ -171,7 +192,7 @@ exports.forgotPassword = asyncHandler(async (req, res, next) => {
 
   // Prevent email enumeration: return standard success message if user is not found
   if (!user) {
-    return res.status(200).json({
+    return res.status(StatusCodes.OK).json({
       success: true,
       data: "Email sent if registered",
     });
@@ -211,11 +232,16 @@ exports.forgotPassword = asyncHandler(async (req, res, next) => {
 
     await user.save({ validateBeforeSave: false });
 
-    return next(new ErrorResponse("Email could not be send", 500));
+    return next(
+      new ErrorResponse(
+        "Email could not be send",
+        StatusCodes.INTERNAL_SERVER_ERROR,
+      ),
+    );
   }
 
   // Fail securely: do not expose user document in response
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: "Email sent if registered",
   });
@@ -237,7 +263,7 @@ exports.resetPassword = asyncHandler(async (req, res, next) => {
   });
 
   if (!user) {
-    return next(new ErrorResponse("Invalid Token", 400));
+    return next(new ErrorResponse("Invalid Token", StatusCodes.BAD_REQUEST));
   }
 
   // Set Password and revoke any previously issued JWTs *******************
@@ -247,14 +273,16 @@ exports.resetPassword = asyncHandler(async (req, res, next) => {
   user.resetPasswordExpire = undefined;
   await user.save();
 
-  await sendTokenResponse(user, 200, res);
+  await sendTokenResponse(user, StatusCodes.OK, res);
 });
 
 // @description     Get CSRF Token
 // @route           GET /api/v1/auth/csrf-token
 // @access          Public
 exports.getCsrfToken = (req, res, next) => {
-  res.status(200).json({ success: true, csrfToken: res.locals._csrf });
+  res
+    .status(StatusCodes.OK)
+    .json({ success: true, csrfToken: res.locals._csrf });
 };
 
 // Get token from model, create cookie and send response

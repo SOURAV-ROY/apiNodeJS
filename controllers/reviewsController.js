@@ -1,3 +1,4 @@
+const { StatusCodes } = require("http-status-codes");
 const { ErrorResponse, pickAllowedFields } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Review, Bootcamp } = require("../models");
@@ -27,14 +28,14 @@ exports.getReviews = asyncHandler(async (req, res, next) => {
     }
     const reviews = await reviewsQuery.lean();
 
-    return res.status(200).json({
+    return res.status(StatusCodes.OK).json({
       success: true,
       count: reviews.length,
       data: reviews,
     });
   }
 
-  res.status(200).json(res.advancedResults);
+  res.status(StatusCodes.OK).json(res.advancedResults);
 });
 
 // @description     Get Single Review
@@ -50,11 +51,14 @@ exports.getReview = asyncHandler(async (req, res, next) => {
 
   if (!review) {
     return next(
-      new ErrorResponse(`No Review Found With The ID Of ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Review Found With The ID Of ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: review,
   });
@@ -65,7 +69,9 @@ exports.getReview = asyncHandler(async (req, res, next) => {
 // @access          Private
 exports.addReview = asyncHandler(async (req, res, next) => {
   if (!req.params.bootcampId) {
-    return next(new ErrorResponse("Bootcamp ID is required", 400));
+    return next(
+      new ErrorResponse("Bootcamp ID is required", StatusCodes.BAD_REQUEST),
+    );
   }
 
   // Chain .select("_id").lean() to bypass document hydration when checking bootcamp existence
@@ -79,7 +85,7 @@ exports.addReview = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `No Bootcamp Found With The ID Of ${req.params.bootcampId}`,
-        404,
+        StatusCodes.NOT_FOUND,
       ),
     );
   }
@@ -91,7 +97,7 @@ exports.addReview = asyncHandler(async (req, res, next) => {
 
   const review = await Review.create(reviewData);
 
-  res.status(201).json({
+  res.status(StatusCodes.CREATED).json({
     success: true,
     data: review,
   });
@@ -109,13 +115,21 @@ exports.updateReview = asyncHandler(async (req, res, next) => {
 
   if (!review) {
     return next(
-      new ErrorResponse(`No Review Found With The ID Of ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Review Found With The ID Of ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
   // Make sure review belongs to user or admin
   if (review.user?.toString() !== req.user.id && req.user.role !== "admin") {
-    return next(new ErrorResponse("Not Authorized To Update Review", 403));
+    return next(
+      new ErrorResponse(
+        "Not Authorized To Update Review",
+        StatusCodes.FORBIDDEN,
+      ),
+    );
   }
 
   // Prevent mass assignment: protect review ownership and bootcamp association
@@ -132,7 +146,10 @@ exports.updateReview = asyncHandler(async (req, res, next) => {
 
   if (!review) {
     return next(
-      new ErrorResponse(`No Review Found With The ID Of ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Review Found With The ID Of ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -145,7 +162,7 @@ exports.updateReview = asyncHandler(async (req, res, next) => {
     await Review.getAverageRating(review.bootcamp);
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: review,
   });
@@ -159,18 +176,26 @@ exports.deleteReview = asyncHandler(async (req, res, next) => {
 
   if (!review) {
     return next(
-      new ErrorResponse(`No Review Found With The ID Of ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Review Found With The ID Of ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
   // Make sure review belongs to user or admin
   if (review.user?.toString() !== req.user.id && req.user.role !== "admin") {
-    return next(new ErrorResponse("Not Authorized To Delete The Review", 403));
+    return next(
+      new ErrorResponse(
+        "Not Authorized To Delete The Review",
+        StatusCodes.FORBIDDEN,
+      ),
+    );
   }
 
   await review.deleteOne();
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: {},
   });

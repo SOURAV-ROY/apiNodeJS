@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const zlib = require("zlib");
+const { StatusCodes } = require("http-status-codes");
 
 const HOME_DIR = path.join(__dirname, "..", "views", "home");
 
@@ -77,7 +78,7 @@ const sendCachedEntry = (req, res, entry, cacheControl) => {
       .map((s) => s.trim())
       .includes(entry.etag)
   ) {
-    return res.status(304).end();
+    return res.status(StatusCodes.NOT_MODIFIED).end();
   }
 
   const encoding = pickEncoding(req.headers["accept-encoding"]);
@@ -85,11 +86,11 @@ const sendCachedEntry = (req, res, entry, cacheControl) => {
     res.setHeader("Content-Encoding", encoding);
     const body = entry[encoding];
     res.setHeader("Content-Length", body.length);
-    return res.status(200).send(body);
+    return res.status(StatusCodes.OK).send(body);
   }
 
   res.setHeader("Content-Length", entry.raw.length);
-  return res.status(200).send(entry.raw);
+  return res.status(StatusCodes.OK).send(entry.raw);
 };
 
 // Build once at module load (warm invocations serve straight from memory with zero disk I/O)

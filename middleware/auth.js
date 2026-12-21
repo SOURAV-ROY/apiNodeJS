@@ -1,4 +1,5 @@
 const { jwtVerify } = require("jose");
+const { StatusCodes } = require("http-status-codes");
 const asyncHandler = require("./async");
 const ErrorResponse = require("../utils/ErrorResponse");
 const User = require("../models/UserModel");
@@ -20,7 +21,12 @@ exports.protect = asyncHandler(async (req, res, next) => {
 
   // Make sure token exists ***********************************************
   if (!token || !process.env.JWT_SECRET) {
-    return next(new ErrorResponse("Not Authorized to access this route", 401));
+    return next(
+      new ErrorResponse(
+        "Not Authorized to access this route",
+        StatusCodes.UNAUTHORIZED,
+      ),
+    );
   }
 
   try {
@@ -31,7 +37,10 @@ exports.protect = asyncHandler(async (req, res, next) => {
 
     if (!payload || !payload.id) {
       return next(
-        new ErrorResponse("Not Authorized to access this route", 401),
+        new ErrorResponse(
+          "Not Authorized to access this route",
+          StatusCodes.UNAUTHORIZED,
+        ),
       );
     }
 
@@ -50,7 +59,10 @@ exports.protect = asyncHandler(async (req, res, next) => {
     // Prevents JWT Session Orphaning if a user account is deleted while token remains valid.
     if (!req.user) {
       return next(
-        new ErrorResponse("Not Authorized to access this route", 401),
+        new ErrorResponse(
+          "Not Authorized to access this route",
+          StatusCodes.UNAUTHORIZED,
+        ),
       );
     }
 
@@ -61,7 +73,10 @@ exports.protect = asyncHandler(async (req, res, next) => {
       (payload.tv === undefined && currentTokenVersion > 0)
     ) {
       return next(
-        new ErrorResponse("Not Authorized to access this route", 401),
+        new ErrorResponse(
+          "Not Authorized to access this route",
+          StatusCodes.UNAUTHORIZED,
+        ),
       );
     }
 
@@ -72,7 +87,12 @@ exports.protect = asyncHandler(async (req, res, next) => {
 
     next();
   } catch (errors) {
-    return next(new ErrorResponse("Not Authorized to access this route", 401));
+    return next(
+      new ErrorResponse(
+        "Not Authorized to access this route",
+        StatusCodes.UNAUTHORIZED,
+      ),
+    );
   }
 });
 
@@ -83,7 +103,7 @@ exports.authorize = (...roles) => {
       return next(
         new ErrorResponse(
           `User Role ${req.user?.role} is Not Authorized to access this route`,
-          403,
+          StatusCodes.FORBIDDEN,
         ),
       );
     }

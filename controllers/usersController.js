@@ -1,3 +1,4 @@
+const { StatusCodes } = require("http-status-codes");
 const { ErrorResponse } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { User, Bootcamp, Course, Review } = require("../models");
@@ -18,7 +19,7 @@ const stripSensitiveUserFields = (user) => {
 // @route           GET /api/v1/users
 // @access          Private/Admin
 exports.getUsers = asyncHandler(async (req, res, next) => {
-  res.status(200).json(res.advancedResults);
+  res.status(StatusCodes.OK).json(res.advancedResults);
 });
 
 // @description     Get Single User
@@ -29,11 +30,14 @@ exports.getUser = asyncHandler(async (req, res, next) => {
 
   if (!user) {
     return next(
-      new ErrorResponse(`User not found with id of ${req.params.id}`, 404),
+      new ErrorResponse(
+        `User not found with id of ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: user,
   });
@@ -57,7 +61,7 @@ exports.createUser = asyncHandler(async (req, res, next) => {
   const user = await User.create(fieldsToCreate);
 
   // Mongoose returns select: false fields on .create(); strip them from the HTTP response
-  res.status(201).json({
+  res.status(StatusCodes.CREATED).json({
     success: true,
     data: stripSensitiveUserFields(user),
   });
@@ -74,7 +78,10 @@ exports.updateUser = asyncHandler(async (req, res, next) => {
     req.body.role !== "admin"
   ) {
     return next(
-      new ErrorResponse("Admin cannot demote their own account role", 400),
+      new ErrorResponse(
+        "Admin cannot demote their own account role",
+        StatusCodes.BAD_REQUEST,
+      ),
     );
   }
 
@@ -98,11 +105,14 @@ exports.updateUser = asyncHandler(async (req, res, next) => {
 
   if (!user) {
     return next(
-      new ErrorResponse(`User not found with id of ${req.params.id}`, 404),
+      new ErrorResponse(
+        `User not found with id of ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: user,
   });
@@ -117,7 +127,7 @@ exports.deleteUser = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         "Admin cannot delete their own account via user management",
-        400,
+        StatusCodes.BAD_REQUEST,
       ),
     );
   }
@@ -126,7 +136,10 @@ exports.deleteUser = asyncHandler(async (req, res, next) => {
 
   if (!user) {
     return next(
-      new ErrorResponse(`User not found with id of ${req.params.id}`, 404),
+      new ErrorResponse(
+        `User not found with id of ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -144,7 +157,7 @@ exports.deleteUser = asyncHandler(async (req, res, next) => {
     ...remainingReviews.map((review) => review.deleteOne()),
   ]);
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: {},
   });

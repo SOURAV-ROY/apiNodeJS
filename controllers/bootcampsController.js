@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const slugify = require("slugify");
+const { StatusCodes } = require("http-status-codes");
 const { ErrorResponse, geocoder, pickAllowedFields } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Bootcamp } = require("../models");
@@ -119,7 +120,7 @@ const buildLocationFromGeocode = (entry) => ({
 // @route           GET /api/v1/bootcamps
 // @access          Public
 exports.getBootcamps = asyncHandler(async (req, res, next) => {
-  res.status(200).json(res.advancedResults);
+  res.status(StatusCodes.OK).json(res.advancedResults);
 });
 
 // @description     Get single bootcamp
@@ -131,10 +132,13 @@ exports.getBootcamp = asyncHandler(async (req, res, next) => {
   const bootcamp = await Bootcamp.findById(bootcampId).lean();
   if (!bootcamp) {
     return next(
-      new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `Bootcamp not found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
-  res.status(200).json({ success: true, data: bootcamp });
+  res.status(StatusCodes.OK).json({ success: true, data: bootcamp });
 });
 
 // @description     Create new bootcamp
@@ -150,7 +154,7 @@ exports.creteBootcamp = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `The User with ${req.user.id} Already Published a Bootcamp`,
-        400,
+        StatusCodes.BAD_REQUEST,
       ),
     );
   }
@@ -164,7 +168,7 @@ exports.creteBootcamp = asyncHandler(async (req, res, next) => {
 
   const bootcamp = await Bootcamp.create(bootcampData);
 
-  res.status(201).json({
+  res.status(StatusCodes.CREATED).json({
     success: true,
     data: bootcamp,
   });
@@ -183,7 +187,10 @@ exports.updateBootcamp = asyncHandler(async (req, res, next) => {
 
   if (!bootcamp) {
     return next(
-      new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `Bootcamp not found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -192,7 +199,7 @@ exports.updateBootcamp = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `User ${req.user.id} Is Not Authorized to Update The Bootcamp`,
-        403,
+        StatusCodes.FORBIDDEN,
       ),
     );
   }
@@ -236,11 +243,14 @@ exports.updateBootcamp = asyncHandler(async (req, res, next) => {
 
   if (!bootcamp) {
     return next(
-      new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `Bootcamp not found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
-  res.status(200).json({ success: true, data: bootcamp });
+  res.status(StatusCodes.OK).json({ success: true, data: bootcamp });
 });
 
 // @description     Delete bootcamp
@@ -251,7 +261,10 @@ exports.deleteBootcamp = asyncHandler(async (req, res, next) => {
 
   if (!bootcamp) {
     return next(
-      new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `Bootcamp not found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -260,7 +273,7 @@ exports.deleteBootcamp = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `User ${req.user.id} -> ${req.user.name} Is Not Authorized to Delete The Bootcamp`,
-        403,
+        StatusCodes.FORBIDDEN,
       ),
     );
   }
@@ -270,7 +283,7 @@ exports.deleteBootcamp = asyncHandler(async (req, res, next) => {
   await bootcamp.deleteOne();
   await removeBootcampPhotoFile(photoToDelete);
 
-  res.status(200).json({ success: true, data: {} });
+  res.status(StatusCodes.OK).json({ success: true, data: {} });
 });
 
 // @description     Get bootcamps within a radius
@@ -285,7 +298,7 @@ exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `No location found for provided zipcode ${zipcode}`,
-        404,
+        StatusCodes.NOT_FOUND,
       ),
     );
   }
@@ -301,7 +314,7 @@ exports.getBootcampsInRadius = asyncHandler(async (req, res, next) => {
       $geoWithin: { $centerSphere: [[longitude, latitude], radius] },
     },
   }).lean();
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     count: bootcamps.length,
     data: bootcamps,
@@ -316,7 +329,10 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
   const bootcamp = await Bootcamp.findById(req.params.id).select("user").lean();
   if (!bootcamp) {
     return next(
-      new ErrorResponse(`Bootcamp not found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `Bootcamp not found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -325,20 +341,25 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `User ${req.user.id} -> ${req.user.name} Is Not Authorized to Update Photo For The Bootcamp`,
-        403,
+        StatusCodes.FORBIDDEN,
       ),
     );
   }
 
   if (!req.files) {
-    return next(new ErrorResponse("Please Upload A File", 400));
+    return next(
+      new ErrorResponse("Please Upload A File", StatusCodes.BAD_REQUEST),
+    );
   }
 
   const file = req.files.file;
 
   if (!file) {
     return next(
-      new ErrorResponse("Please upload a file with field name 'file'", 400),
+      new ErrorResponse(
+        "Please upload a file with field name 'file'",
+        StatusCodes.BAD_REQUEST,
+      ),
     );
   }
 
@@ -349,7 +370,7 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         "Please Upload An Image File (jpeg, png, gif, webp)",
-        400,
+        StatusCodes.BAD_REQUEST,
       ),
     );
   }
@@ -357,7 +378,10 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
   // Verify actual image header bytes when Buffer payload is present
   if (!hasValidImageMagicBytes(file.data, mimeType)) {
     return next(
-      new ErrorResponse("Uploaded file content is not a valid image", 400),
+      new ErrorResponse(
+        "Uploaded file content is not a valid image",
+        StatusCodes.BAD_REQUEST,
+      ),
     );
   }
 
@@ -370,7 +394,7 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         "Please Upload A Valid Image File Extension (.jpg, .jpeg, .png, .gif, .webp)",
-        400,
+        StatusCodes.BAD_REQUEST,
       ),
     );
   }
@@ -381,7 +405,7 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `Please Upload An Image Less Than ${maxFileUpload}`,
-        400,
+        StatusCodes.BAD_REQUEST,
       ),
     );
   }
@@ -394,7 +418,9 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
   const resolvedUploadPath = path.resolve(uploadPath);
 
   if (!resolvedUploadPath.startsWith(resolvedUploadDir + path.sep)) {
-    return next(new ErrorResponse("Invalid upload path", 400));
+    return next(
+      new ErrorResponse("Invalid upload path", StatusCodes.BAD_REQUEST),
+    );
   }
 
   await fs.promises.mkdir(resolvedUploadDir, { recursive: true });
@@ -403,7 +429,12 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
     await file.mv(uploadPath);
   } catch (error) {
     console.error(error);
-    return next(new ErrorResponse("Problem With File Upload", 500));
+    return next(
+      new ErrorResponse(
+        "Problem With File Upload",
+        StatusCodes.INTERNAL_SERVER_ERROR,
+      ),
+    );
   }
 
   await Bootcamp.findByIdAndUpdate(bootcamp._id, {
@@ -412,7 +443,7 @@ exports.bootcampPhotoUpload = asyncHandler(async (req, res, next) => {
 
   await cleanupOldPhotos(resolvedUploadDir, bootcamp._id, sanitizedFileName);
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: sanitizedFileName,
   });

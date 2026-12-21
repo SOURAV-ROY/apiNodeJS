@@ -15,6 +15,7 @@ const MongoStore =
 const chalk = require("chalk");
 const cookieParser = require("cookie-parser");
 const fileUpload = require("express-fileupload");
+const { StatusCodes } = require("http-status-codes");
 
 // Internal Imports *****************************************************
 const { globalLimiter, requestLogger, errorHandler } = require("./middleware");
@@ -110,7 +111,7 @@ const corsOptions = {
     return callback(null, false);
   },
   credentials: true,
-  optionsSuccessStatus: 200,
+  optionsSuccessStatus: StatusCodes.OK,
 };
 app.use(cors(corsOptions));
 
@@ -123,7 +124,7 @@ const DB_STATES = {
 };
 
 app.get("/health", (req, res) => {
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     status: "ok",
     db: DB_STATES[mongoose.connection.readyState] || "unknown",
@@ -134,7 +135,7 @@ app.get("/ready", (req, res) => {
   const readyState = mongoose.connection.readyState;
   const db = DB_STATES[readyState] || "unknown";
   const isReady = readyState === 1;
-  res.status(isReady ? 200 : 503).json({
+  res.status(isReady ? StatusCodes.OK : StatusCodes.SERVICE_UNAVAILABLE).json({
     success: isReady,
     status: isReady ? "ready" : "not_ready",
     db,
@@ -174,7 +175,7 @@ app.use(
     abortOnLimit: true,
     useTempFiles: false,
     limitHandler: (req, res) => {
-      res.status(413).json({
+      res.status(StatusCodes.REQUEST_TOO_LONG).json({
         success: false,
         error: `Please upload an image less than ${maxFileUpload} bytes`,
       });
@@ -265,7 +266,7 @@ app.use("/api/v1/reviews", requireDb, reviewsRoute);
 
 // JSON 404 Handler for unmatched routes ********************************
 app.use((req, res) => {
-  res.status(404).json({
+  res.status(StatusCodes.NOT_FOUND).json({
     success: false,
     error: "Route not found",
   });

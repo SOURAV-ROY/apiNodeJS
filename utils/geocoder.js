@@ -1,5 +1,6 @@
 const chalk = require("chalk");
 const NodeGeocoder = require("node-geocoder");
+const { StatusCodes } = require("http-status-codes");
 
 const options = {
   provider: process.env.GEOCODER_PROVIDER,
@@ -25,7 +26,16 @@ const CACHE_MAX_ENTRIES = 500;
 
 // Failures worth retrying: rate limits, timeouts, gateway/server errors and
 // transient socket/DNS problems. Anything else is permanent.
-const TRANSIENT_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+// Note: 425 (Too Early) is not exported by http-status-codes@2.3.0
+const TRANSIENT_STATUS = new Set([
+  StatusCodes.REQUEST_TIMEOUT,
+  425,
+  StatusCodes.TOO_MANY_REQUESTS,
+  StatusCodes.INTERNAL_SERVER_ERROR,
+  StatusCodes.BAD_GATEWAY,
+  StatusCodes.SERVICE_UNAVAILABLE,
+  StatusCodes.GATEWAY_TIMEOUT,
+]);
 const TRANSIENT_CODES = new Set([
   "ECONNRESET",
   "ECONNREFUSED",

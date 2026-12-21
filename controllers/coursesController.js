@@ -1,3 +1,4 @@
+const { StatusCodes } = require("http-status-codes");
 const { ErrorResponse, pickAllowedFields } = require("../utils");
 const { asyncHandler } = require("../middleware");
 const { Course, Bootcamp } = require("../models");
@@ -34,14 +35,14 @@ exports.getCourses = asyncHandler(async (req, res, next) => {
     }
     const courses = await coursesQuery.lean();
 
-    return res.status(200).json({
+    return res.status(StatusCodes.OK).json({
       success: true,
       count: courses.length,
       data: courses,
     });
   }
 
-  res.status(200).json(res.advancedResults);
+  res.status(StatusCodes.OK).json(res.advancedResults);
 });
 
 // @description     Get a single course
@@ -57,11 +58,14 @@ exports.getCourse = asyncHandler(async (req, res, next) => {
 
   if (!course) {
     return next(
-      new ErrorResponse(`No Course found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Course found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: course,
   });
@@ -72,7 +76,9 @@ exports.getCourse = asyncHandler(async (req, res, next) => {
 // @access          Private
 exports.addCourse = asyncHandler(async (req, res, next) => {
   if (!req.params.bootcampId) {
-    return next(new ErrorResponse("Bootcamp ID is required", 400));
+    return next(
+      new ErrorResponse("Bootcamp ID is required", StatusCodes.BAD_REQUEST),
+    );
   }
 
   // Chain .select("user").lean() to bypass document hydration and retrieve only required user field
@@ -86,7 +92,7 @@ exports.addCourse = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `No Bootcamp found with id ${req.params.bootcampId}`,
-        404,
+        StatusCodes.NOT_FOUND,
       ),
     );
   }
@@ -96,7 +102,7 @@ exports.addCourse = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `User ${req.user.id} Is Not Authorized to Add A Course to Bootcamp ${bootcamp._id}`,
-        403,
+        StatusCodes.FORBIDDEN,
       ),
     );
   }
@@ -108,7 +114,7 @@ exports.addCourse = asyncHandler(async (req, res, next) => {
 
   const course = await Course.create(courseData);
 
-  res.status(201).json({
+  res.status(StatusCodes.CREATED).json({
     success: true,
     data: course,
   });
@@ -126,7 +132,10 @@ exports.updateCourse = asyncHandler(async (req, res, next) => {
 
   if (!course) {
     return next(
-      new ErrorResponse(`No Course found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Course found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -135,7 +144,7 @@ exports.updateCourse = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `User ${req.user.id} Is Not Authorized to Update Course ${course._id}`,
-        403,
+        StatusCodes.FORBIDDEN,
       ),
     );
   }
@@ -154,7 +163,10 @@ exports.updateCourse = asyncHandler(async (req, res, next) => {
 
   if (!course) {
     return next(
-      new ErrorResponse(`No Course found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Course found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -167,7 +179,7 @@ exports.updateCourse = asyncHandler(async (req, res, next) => {
     await Course.getAverageCost(course.bootcamp);
   }
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: course,
   });
@@ -181,7 +193,10 @@ exports.deleteCourse = asyncHandler(async (req, res, next) => {
 
   if (!course) {
     return next(
-      new ErrorResponse(`No Course found with id ${req.params.id}`, 404),
+      new ErrorResponse(
+        `No Course found with id ${req.params.id}`,
+        StatusCodes.NOT_FOUND,
+      ),
     );
   }
 
@@ -190,14 +205,14 @@ exports.deleteCourse = asyncHandler(async (req, res, next) => {
     return next(
       new ErrorResponse(
         `User ${req.user.id} Is Not Authorized to Delete Course ${course._id}`,
-        403,
+        StatusCodes.FORBIDDEN,
       ),
     );
   }
 
   await course.deleteOne();
 
-  res.status(200).json({
+  res.status(StatusCodes.OK).json({
     success: true,
     data: {},
   });

@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { StatusCodes } = require("http-status-codes");
 
 // Structured request logger — emits JSON similar to error logger
 const SENSITIVE =
@@ -64,8 +65,8 @@ const requestLogger = (req, res, next) => {
 
       const statusCode = res.statusCode || 0;
       let level = "info";
-      if (statusCode >= 500) level = "error";
-      else if (statusCode >= 400) level = "warn";
+      if (statusCode >= StatusCodes.INTERNAL_SERVER_ERROR) level = "error";
+      else if (statusCode >= StatusCodes.BAD_REQUEST) level = "warn";
 
       const reqHeaders = req.headers || {};
       const contentType = (reqHeaders["content-type"] || "").toLowerCase();
