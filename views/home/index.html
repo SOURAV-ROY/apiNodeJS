@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DevCamper API — Docs &amp; Interactive Playground</title>
+    <meta
+      name="description"
+      content="Complete interactive API documentation, Zod field validations, authentication &amp; CSRF guide, and live request tester for DevCamper (bootcamp-api) v1."
+    />
+    <link rel="stylesheet" href="/docs-assets/styles.css" />
+    <script src="/docs-assets/api-spec.js" defer></script>
+    <script src="/docs-assets/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to documentation</a>
+
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          id="menu-toggle"
+          class="icon-btn mobile-only"
+          type="button"
+          aria-label="Toggle navigation"
+          aria-expanded="false"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="18" x2="20" y2="18" />
+          </svg>
+        </button>
+
+        <a href="#top" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <polyline points="8 6 2 12 8 18" />
+              <polyline points="16 6 22 12 16 18" />
+              <line x1="14" y1="4" x2="10" y2="20" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>DevCamper API</strong>
+            <span class="version-pill">v1.0.1</span>
+          </span>
+        </a>
+      </div>
+
+      <div class="topbar-center">
+        <label class="search-wrap" aria-label="Search endpoints and fields">
+          <svg
+            class="search-icon"
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.2" y2="16.2" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search path, method, field, or rule..."
+            autocomplete="off"
+          />
+          <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+        </label>
+      </div>
+
+      <div class="topbar-right">
+        <button
+          id="status-pill"
+          class="status-pill"
+          type="button"
+          title="Click to probe /health and /ready"
+        >
+          <span class="status-dot" id="status-dot"></span>
+          <span id="status-label">Checking...</span>
+        </button>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn"
+          type="button"
+          aria-label="Switch color theme"
+          title="Toggle light / dark theme"
+        >
+          <svg
+            class="icon-sun"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <line x1="12" y1="2" x2="12" y2="4" />
+            <line x1="12" y1="20" x2="12" y2="22" />
+            <line x1="4.9" y1="4.9" x2="6.3" y2="6.3" />
+            <line x1="17.7" y1="17.7" x2="19.1" y2="19.1" />
+            <line x1="2" y1="12" x2="4" y2="12" />
+            <line x1="20" y1="12" x2="22" y2="12" />
+            <line x1="4.9" y1="19.1" x2="6.3" y2="17.7" />
+            <line x1="17.7" y1="6.3" x2="19.1" y2="4.9" />
+          </svg>
+          <svg
+            class="icon-moon"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <div class="shell">
+      <aside id="sidebar" class="sidebar" aria-label="API Navigation">
+        <div class="sidebar-section">
+          <div class="sidebar-heading">Guide</div>
+          <a class="nav-link" href="#overview">Overview</a>
+          <a class="nav-link" href="#auth-panel">Auth &amp; CSRF Session</a>
+          <a class="nav-link" href="#how-to-use">How to Use API</a>
+          <a class="nav-link" href="#testing-checklist">E2E Test Checklist</a>
+          <a class="nav-link" href="#errors-rates">Errors &amp; Rate Limits</a>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-heading-row">
+            <div class="sidebar-heading">Endpoints</div>
+            <div class="sidebar-mini-actions">
+              <button
+                id="sidebar-expand-all"
+                class="sidebar-mini-btn"
+                type="button"
+                title="Expand all categories"
+              >
+                Expand
+              </button>
+              <button
+                id="sidebar-collapse-all"
+                class="sidebar-mini-btn"
+                type="button"
+                title="Collapse all categories"
+              >
+                Collapse
+              </button>
+            </div>
+          </div>
+          <div id="sidebar-groups"></div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-stat">
+            <span id="stat-endpoints">0</span> operations documented
+          </div>
+          <div class="sidebar-note">
+            Express 5 · Mongoose 9 · Zod v4 · jose HS256
+          </div>
+        </div>
+      </aside>
+
+      <main id="main-content" class="main">
+        <section id="top" class="hero">
+          <div id="overview" class="hero-copy">
+            <div class="eyebrow">REST API v1 · Interactive Documentation</div>
+            <h1>Build &amp; test every DevCamper endpoint right here.</h1>
+            <p class="hero-lead">
+              Complete reference for all routes, exact
+              <strong>Zod v4</strong> field validations, JWT (<code>jose</code>
+              HS256) &amp; CSRF flows, query operators, rate limits, and a
+              built-in live playground. Zero external dependencies and strict
+              Helmet CSP.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#group-auth"
+                >Start Testing Auth</a
+              >
+              <a class="btn btn-secondary" href="#how-to-use"
+                >How to Use Guide</a
+              >
+              <button id="probe-health-btn" class="btn btn-ghost" type="button">
+                Check Health &amp; DB
+              </button>
+            </div>
+          </div>
+
+          <div class="hero-metrics" aria-label="API highlights">
+            <div class="metric-card">
+              <div class="metric-value" id="metric-ops">35</div>
+              <div class="metric-label">API Operations</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-value">6</div>
+              <div class="metric-label">Resource Groups</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-value">100/10m</div>
+              <div class="metric-label">Global Rate Limit</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-value">100 KB</div>
+              <div class="metric-label">JSON Body Cap</div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="auth-panel"
+          class="panel auth-panel"
+          aria-label="Session and authentication controls"
+        >
+          <div class="panel-header">
+            <div>
+              <h2>Live Playground Session</h2>
+              <p class="muted">
+                Configure your target base URL, Bearer JWT, and CSRF token once.
+                Every <strong>Try It Out</strong> request below uses them
+                automatically. Tokens are kept in <code>sessionStorage</code>
+                only.
+              </p>
+            </div>
+            <div class="session-badges">
+              <span id="jwt-badge" class="badge badge-neutral">JWT: none</span>
+              <span id="csrf-badge" class="badge badge-neutral"
+                >CSRF: none</span
+              >
+            </div>
+          </div>
+
+          <div class="session-grid">
+            <div class="field">
+              <label for="base-url-input">Base URL</label>
+              <div class="input-group">
+                <input
+                  id="base-url-input"
+                  type="url"
+                  spellcheck="false"
+                  placeholder="http://localhost:4444"
+                />
+                <button
+                  id="reset-base-url"
+                  class="btn btn-sm btn-ghost"
+                  type="button"
+                >
+                  Origin
+                </button>
+              </div>
+              <small class="field-hint">
+                Defaults to current origin. Cross-origin URLs require server
+                <code>CORS_ORIGIN</code> allowlist.
+              </small>
+            </div>
+
+            <div class="field">
+              <label for="jwt-input">Bearer JWT Token</label>
+              <div class="input-group">
+                <input
+                  id="jwt-input"
+                  type="text"
+                  spellcheck="false"
+                  placeholder="Auto-filled on login/register, or paste JWT"
+                />
+                <button
+                  id="clear-jwt-btn"
+                  class="btn btn-sm btn-ghost"
+                  type="button"
+                >
+                  Clear
+                </button>
+              </div>
+              <small class="field-hint" id="jwt-hint">
+                Automatically captured when Login, Register, Update Password, or
+                Reset Password returns a token.
+              </small>
+            </div>
+
+            <div class="field">
+              <label for="csrf-input"
+                >CSRF Token (<code>x-csrf-token</code>)</label
+              >
+              <div class="input-group">
+                <input
+                  id="csrf-input"
+                  type="text"
+                  spellcheck="false"
+                  placeholder="Click Fetch CSRF or auto-fetched on POST/PUT/DELETE"
+                />
+                <button
+                  id="fetch-csrf-btn"
+                  class="btn btn-sm btn-secondary"
+                  type="button"
+                >
+                  Fetch CSRF
+                </button>
+              </div>
+              <small class="field-hint">
+                Required on mutating requests when
+                <code>NODE_ENV !== "development"</code>. Auto-fetched before
+                sending if empty.
+              </small>
+            </div>
+          </div>
+
+          <div id="saved-ids-bar" class="saved-ids-bar" hidden>
+            <span class="saved-ids-label">Captured IDs:</span>
+            <div id="saved-ids-list" class="saved-ids-list"></div>
+          </div>
+        </section>
+
+        <section id="how-to-use" class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>How to Use the API</h2>
+              <p class="muted">
+                Authentication, CSRF protection, query syntax, file uploads, and
+                exact validation rules in one place.
+              </p>
+            </div>
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="Usage guides">
+            <button
+              class="tab-btn active"
+              role="tab"
+              aria-selected="true"
+              data-tab="quickstart"
+              type="button"
+            >
+              Quick Start
+            </button>
+            <button
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="auth"
+              type="button"
+            >
+              Auth &amp; Roles
+            </button>
+            <button
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="csrf"
+              type="button"
+            >
+              CSRF Flow
+            </button>
+            <button
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="query"
+              type="button"
+            >
+              Filtering &amp; Pagination
+            </button>
+            <button
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="uploads"
+              type="button"
+            >
+              Photo Uploads
+            </button>
+            <button
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="validation"
+              type="button"
+            >
+              Validation Rules
+            </button>
+          </div>
+
+          <div id="guide-tab-body" class="guide-body"></div>
+        </section>
+
+        <section id="testing-checklist" class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>End-to-End Testing Workflow</h2>
+              <p class="muted">
+                Follow these steps to exercise the full API lifecycle in order.
+                Clicking <strong>Jump</strong> scrolls straight to the endpoint.
+              </p>
+            </div>
+            <div class="checklist-progress">
+              <span id="checklist-count">0 / 9 completed</span>
+              <button
+                id="reset-checklist-btn"
+                class="btn btn-sm btn-ghost"
+                type="button"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+          <div id="checklist-items" class="checklist-grid"></div>
+        </section>
+
+        <section class="filter-bar" aria-label="Filter endpoints">
+          <div class="filter-group" id="method-filters">
+            <button class="chip active" data-method="ALL" type="button">
+              All
+            </button>
+            <button class="chip chip-get" data-method="GET" type="button">
+              GET
+            </button>
+            <button class="chip chip-post" data-method="POST" type="button">
+              POST
+            </button>
+            <button class="chip chip-put" data-method="PUT" type="button">
+              PUT
+            </button>
+            <button class="chip chip-delete" data-method="DELETE" type="button">
+              DELETE
+            </button>
+          </div>
+
+          <div class="filter-group">
+            <select
+              id="auth-filter"
+              class="select-sm"
+              aria-label="Filter by access"
+            >
+              <option value="ALL">All Access Levels</option>
+              <option value="PUBLIC">Public Only</option>
+              <option value="AUTH">Auth Required</option>
+              <option value="ADMIN">Admin Only</option>
+            </select>
+            <button
+              id="expand-all-btn"
+              class="btn btn-sm btn-ghost"
+              type="button"
+            >
+              Expand All
+            </button>
+            <button
+              id="collapse-all-btn"
+              class="btn btn-sm btn-ghost"
+              type="button"
+            >
+              Collapse All
+            </button>
+          </div>
+        </section>
+
+        <div id="no-results" class="empty-state" hidden>
+          <h3>No endpoints match your filter.</h3>
+          <p class="muted">
+            Try clearing your search term or switching filters back to All.
+          </p>
+          <button
+            id="reset-filters-btn"
+            class="btn btn-secondary"
+            type="button"
+          >
+            Reset Filters
+          </button>
+        </div>
+
+        <div id="endpoints-root" class="endpoints-root"></div>
+
+        <section id="errors-rates" class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Error Envelope &amp; Rate Limits</h2>
+              <p class="muted">
+                Every error returns a uniform JSON structure with stack traces
+                suppressed from HTTP responses.
+              </p>
+            </div>
+          </div>
+          <div id="errors-rates-body" class="two-col"></div>
+        </section>
+
+        <footer class="footer">
+          <div>
+            <strong>DevCamper API</strong> · <code>/api/v1</code> · MIT License
+          </div>
+          <div class="footer-links">
+            <a href="/health" target="_blank" rel="noopener">/health</a>
+            <a href="/ready" target="_blank" rel="noopener">/ready</a>
+            <a href="/api/v1/auth/csrf-token" target="_blank" rel="noopener">
+              /api/v1/auth/csrf-token
+            </a>
+            <a href="/api/v1/bootcamps" target="_blank" rel="noopener">
+              /api/v1/bootcamps
+            </a>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>
