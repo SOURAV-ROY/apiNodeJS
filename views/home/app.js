@@ -946,9 +946,15 @@
     }
 
     if (ep.responses && ep.responses.length) {
-      sections.push(
-        el("div", { className: "ep-section" }, [
-          el("h4", { text: "Responses" }),
+      const panelId = `resp-details-${ep.id}`;
+      const detailsWrap = el(
+        "div",
+        {
+          id: panelId,
+          className: "resp-details",
+          hidden: true,
+        },
+        [
           makeTable(
             ["Status", "Meaning"],
             ep.responses.map((r) => {
@@ -975,7 +981,64 @@
               ];
             }),
           ),
-        ]),
+        ],
+      );
+
+      const actionLabel = el("span", {
+        className: "resp-toggle-action",
+        text: "Show details",
+      });
+
+      const statusPreview = el(
+        "span",
+        { className: "resp-status-preview" },
+        ep.responses.map((r) => {
+          const cls =
+            r.status >= 500
+              ? "badge-err"
+              : r.status >= 400
+                ? "badge-warn"
+                : "badge-ok";
+          return el("span", {
+            className: `badge ${cls}`,
+            text: String(r.status),
+          });
+        }),
+      );
+
+      const toggleBtn = el(
+        "button",
+        {
+          type: "button",
+          className: "resp-toggle-btn",
+          "aria-expanded": "false",
+          "aria-controls": panelId,
+          "data-resp-toggle": ep.id,
+          onClick: () => {
+            const isOpen = toggleBtn.getAttribute("aria-expanded") === "true";
+            const nextOpen = !isOpen;
+            toggleBtn.classList.toggle("open", nextOpen);
+            toggleBtn.setAttribute("aria-expanded", String(nextOpen));
+            detailsWrap.hidden = !nextOpen;
+            actionLabel.textContent = nextOpen
+              ? "Hide details"
+              : "Show details";
+          },
+        },
+        [
+          el("span", { className: "resp-toggle-left" }, [
+            el("span", { className: "resp-chevron", "aria-hidden": "true" }, [
+              makeChevronIcon("9 6 15 12 9 18"),
+            ]),
+            el("span", { className: "resp-toggle-title", text: "Responses" }),
+            statusPreview,
+          ]),
+          actionLabel,
+        ],
+      );
+
+      sections.push(
+        el("div", { className: "ep-section" }, [toggleBtn, detailsWrap]),
       );
     }
 

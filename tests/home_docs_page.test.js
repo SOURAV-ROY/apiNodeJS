@@ -573,5 +573,25 @@ describe("Home Page API Documentation & Playground", () => {
     expect(doc.getElementById("ep-bc-create").classList.contains("open")).toBe(
       true,
     );
+
+    // 6. Responses table is hidden by default inside endpoint cards and toggles on click
+    const respToggle = doc.querySelectorAll(
+      '[data-resp-toggle="bc-create"]',
+    )[0];
+    const respPanel = doc.getElementById("resp-details-bc-create");
+    expect(respToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(respPanel.hidden).toBe(true);
+    expect(respToggle.textContent).toContain("Show details");
+
+    respToggle.click();
+    expect(respToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(respToggle.classList.contains("open")).toBe(true);
+    expect(respPanel.hidden).toBe(false);
+    expect(respToggle.textContent).toContain("Hide details");
+
+    respToggle.click();
+    expect(respToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(respPanel.hidden).toBe(true);
+    expect(respToggle.textContent).toContain("Show details");
   });
 });
