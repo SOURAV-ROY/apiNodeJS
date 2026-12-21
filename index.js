@@ -144,6 +144,13 @@ app.get("/ready", (req, res) => {
 
 // Static Assets (bypass rate limit, sanitizer, logger, and session) ***
 app.use(express.static(path.join(__dirname, "public")));
+app.use(
+  "/docs-assets",
+  express.static(path.join(__dirname, "views", "home"), {
+    index: false,
+    maxAge: isProduction ? "1d" : 0,
+  }),
+);
 
 // Body Parser (explicit payload limit) *********************************
 app.use(express.json({ limit: "100kb" }));
@@ -233,9 +240,9 @@ if (process.env.NODE_ENV !== "development") {
   app.use(lusca.csrf());
 }
 
-// Home Page ************************************************************
+// Home Page (Interactive API Documentation & Playground) ****************
 app.get("/", (req, res) => {
-  res.send("<h1>Bootcamp Home Page</h1>");
+  res.sendFile(path.join(__dirname, "views", "home", "index.html"));
 });
 
 // Ensure cached DB connection is ready on API routes in serverless cold starts
