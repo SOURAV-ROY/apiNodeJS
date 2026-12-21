@@ -2,7 +2,7 @@ const path = require("path");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const CONSUMER_PATTERN =
-  /[\\/](controllers|middleware|routes|db)[\\/]|[\\/](index|seeder)\.js$|[\\/]utils[\\/]index\.js$/;
+  /[\\/]src[\\/](app|server)\.js$|[\\/]src[\\/]config[\\/]|[\\/]src[\\/]modules[\\/].*\.(controller|routes|validator)\.js$|[\\/]src[\\/]modules[\\/][^\\/]+[\\/]index\.js$|[\\/]src[\\/]shared[\\/]|[\\/]src[\\/]infrastructure[\\/]|[\\/]src[\\/]web[\\/]home[\\/]homeAssets\.js$|[\\/]scripts[\\/]seeder\.js$|[\\/]index\.js$/;
 
 const originals = new Map();
 let teardownRegistered = false;
@@ -13,7 +13,7 @@ const invalidateConsumers = (skipActiveMocks = true) => {
     if (!key.startsWith(REPO_ROOT)) continue;
     if (key.includes(`${path.sep}node_modules${path.sep}`)) continue;
     if (key.includes(`${path.sep}tests${path.sep}`)) continue;
-    if (key.includes(`${path.sep}models${path.sep}`)) continue;
+    if (/\.model\.js$/i.test(key)) continue;
     if (CONSUMER_PATTERN.test(key)) {
       delete require.cache[key];
     }
@@ -63,7 +63,7 @@ const mockCjs = (callerFilename, request, factory) => {
     exports: mockedExports,
   };
 
-  // Force consumers (controllers, middleware, routes, index, utils/index) to re-bind against the mock
+  // Force consumers under src/, scripts/seeder.js, and index.js to re-bind against the mock
   invalidateConsumers(true);
 
   if (!teardownRegistered && typeof afterAll === "function") {

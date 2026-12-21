@@ -5,7 +5,7 @@ const path = require("path");
 // Load env vars BEFORE requiring geocoder
 dotenv.config({ path: path.join(__dirname, "../.env"), quiet: true });
 
-const geocoder = require("../utils/geocoder");
+const geocoder = require("../src/infrastructure/geocoder");
 
 // const address = "New York, NY";
 const address = "Dhaka, Bangladesh";
