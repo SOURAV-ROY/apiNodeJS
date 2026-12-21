@@ -2154,5 +2154,10 @@
   renderErrorsAndRates();
   syncSessionUI();
   bindControls();
-  probeHealth(false);
+  // Defer initial health probe until after first paint so the portal becomes interactive immediately
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(() => probeHealth(false), { timeout: 1500 });
+  } else {
+    setTimeout(() => probeHealth(false), 0);
+  }
 })();

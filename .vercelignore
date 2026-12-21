@@ -1,0 +1,27 @@
+# Exclude non-runtime files from Vercel serverless deployment bundle
+.git
+.github
+.cursor
+.jules
+.qodo
+.puku-cli
+.idea
+.env
+.env.*
+coverage
+tests
+test
+utils/csrf/*.test.js
+docs
+backup
+scripts
+_data
+public/uploads
+app.log
+*.log
+*.md
+CMD.txt
+demo.js
+vitest.config.mjs
+.prettierrc
+.prettierignore
