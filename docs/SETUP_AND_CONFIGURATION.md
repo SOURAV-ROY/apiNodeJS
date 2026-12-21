@@ -3,10 +3,10 @@
 | Field            | Value                                                                                                                                                                  |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | System           | `bootcamp-api` (`apiNodeJS`) — DevCamper REST API                                                                                                                      |
-| Document version | 3.0                                                                                                                                                                    |
-| Status           | Verified against implemented production codebase                                                                                                                       |
+| Document version | 4.0                                                                                                                                                                    |
+| Status           | Verified against modular `src/` production codebase                                                                                                                    |
 | Owner            | SOURAV ROY                                                                                                                                                             |
-| Last updated     | 2026-12-20                                                                                                                                                             |
+| Last updated     | 2026-12-21                                                                                                                                                             |
 | Companion docs   | [ARCHITECTURE.md](../ARCHITECTURE.md) · [DEPENDENCIES.md](./DEPENDENCIES.md) · [API_REFERENCE.md](./API_REFERENCE.md) · [PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md) |
 
 This guide covers local setup, environment variables, database seeding, Vitest testing, GitHub Actions CI, Vercel deployment, and troubleshooting for `bootcamp-api`.
@@ -67,7 +67,7 @@ This guide covers local setup, environment variables, database seeding, Vitest t
 
    > **Important:**
    >
-   > - `index.js` and `seeder.js` load **`.env` in the repository root** via `dotenv.config({ quiet: true })` (no dotenv v18 banner).
+   > - `src/config/env.js` (loaded by `src/app.js`) and `scripts/seeder.js` load **`.env` in the repository root** via `dotenv.config({ quiet: true })` (no dotenv v18 banner).
    > - **Never commit `.env`.** It is listed in `.gitignore`.
    > - `.env.example` holds only safe `<...>` placeholder values and is ready to commit as a template.
 
@@ -189,23 +189,23 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ## 5. npm Scripts
 
-| Command                     | Underlying command           | What it does                                                     |
-| --------------------------- | ---------------------------- | ---------------------------------------------------------------- |
-| `npm run dev`               | `nodemon --inspect index.js` | Starts the API with auto-reload and Node inspector               |
-| `npm start`                 | `node index.js`              | Starts the API directly with graceful shutdown handlers          |
-| `npm test`                  | `vitest run`                 | Runs the full Vitest + Supertest suite (`NODE_ENV=test`)         |
-| `npm run test:watch`        | `vitest`                     | Runs Vitest in interactive watch mode                            |
-| `npm run format`            | `prettier --write .`         | Formats repository files with Prettier                           |
-| `npm run seed`              | `node seeder.js -i`          | Imports `_data/*.json` into `MONGO_URI`                          |
-| `npm run seed:destroy`      | `node seeder.js -d`          | Deletes all documents from the 4 collections in `MONGO_URI`      |
-| `npm run seed:test`         | `node seeder.js -i --test`   | Imports `_data/*.json` into `MONGO_URI_TEST` (geocoder stubbed)  |
-| `npm run seed:test:destroy` | `node seeder.js -d --test`   | Deletes all documents from the 4 collections in `MONGO_URI_TEST` |
+| Command                     | Underlying command                     | What it does                                                     |
+| --------------------------- | -------------------------------------- | ---------------------------------------------------------------- |
+| `npm run dev`               | `node --watch --inspect src/server.js` | Starts the API with auto-reload and Node inspector               |
+| `npm start`                 | `node src/server.js`                   | Starts the API directly with graceful shutdown handlers          |
+| `npm test`                  | `vitest run`                           | Runs the full Vitest + Supertest suite (`NODE_ENV=test`)         |
+| `npm run test:watch`        | `vitest`                               | Runs Vitest in interactive watch mode                            |
+| `npm run format`            | `prettier --write .`                   | Formats repository files with Prettier                           |
+| `npm run seed`              | `node scripts/seeder.js -i`            | Imports `_data/*.json` into `MONGO_URI`                          |
+| `npm run seed:destroy`      | `node scripts/seeder.js -d`            | Deletes all documents from the 4 collections in `MONGO_URI`      |
+| `npm run seed:test`         | `node scripts/seeder.js -i --test`     | Imports `_data/*.json` into `MONGO_URI_TEST` (geocoder stubbed)  |
+| `npm run seed:test:destroy` | `node scripts/seeder.js -d --test`     | Deletes all documents from the 4 collections in `MONGO_URI_TEST` |
 
 ---
 
 ## 6. Database Seeding
 
-`seeder.js` reads `_data/users.json`, `_data/bootcamps.json`, `_data/courses.json`, and `_data/reviews.json`, importing them sequentially in dependency order (`users` → `bootcamps` → `courses` → `reviews`) with `{ aggregateErrors: true }`. If a batch fails, dependent batches are skipped and the script exits with code `1`.
+`scripts/seeder.js` reads `_data/users.json`, `_data/bootcamps.json`, `_data/courses.json`, and `_data/reviews.json`, importing them sequentially in dependency order (`users` → `bootcamps` → `courses` → `reviews`) with `{ aggregateErrors: true }`. If a batch fails, dependent batches are skipped and the script exits with code `1`.
 
 ```bash
 # Default database (MONGO_URI)
@@ -217,7 +217,7 @@ npm run seed:test
 npm run seed:test:destroy
 ```
 
-Equivalent direct flags: `node seeder.js -i|-d [--test|-t]`.
+Equivalent direct flags: `node scripts/seeder.js -i|-d [--test|-t]`.
 
 - **Re-seeding:** importing into an already-seeded database fails with duplicate `_id` errors. Run `npm run seed:destroy` (or `seed:test:destroy`) first.
 - **Deletion:** `deleteData()` runs `deleteMany()` concurrently on all 4 collections via `Promise.all`.
@@ -281,19 +281,19 @@ curl -X POST http://localhost:4444/api/v1/auth/login \
 No manual database setup is required locally — `tests/globalSetup.mjs` automatically starts an ephemeral `mongodb-memory-server` (`12.1.0`) instance when `MONGO_URI_TEST` is unset. If you supply `MONGO_URI_TEST` explicitly (as GitHub Actions does with `services: mongo:8`), Vitest uses that database directly.
 
 ```bash
-# Full suite (79 files in tests/ + utils/csrf/verify_csrf.test.js = 80 files / 255 tests)
+# Full suite (74 files in tests/unit/ + 8 files in tests/integration/ = 82 files / 273 tests)
 npm test
 
 # Watch mode
 npm run test:watch
 
 # Single file
-npx vitest run tests/auth.test.js
+npx vitest run tests/integration/auth.test.js
 ```
 
-- Vitest runs with `NODE_ENV=test`, so CSRF is **on**, `requestLogger` is silenced, and `index.js` skips eager `connectDB()`; integration suites connect via `MONGO_URI_TEST`.
+- Vitest runs with `NODE_ENV=test`, so CSRF is **on**, `requestLogger` is silenced, and `src/app.js` skips eager `connectDB()`; integration suites connect via `MONGO_URI_TEST`.
 - `tests/helpers/cjsMock.js` handles deterministic `require.cache` mocking for CommonJS modules under Vitest 5.
-- Current baseline: **80/80 test files, 255/255 tests passing** (`73.05s`, zero `ERR_ERL_*` / `WRN_ERL_*` / dotenv banner warnings).
+- Current baseline: **82/82 test files, 273/273 tests passing** (`26.16s`).
 - Under Vitest, `mongoose@9.13.6` (`mongodb@7.9.1`) connects directly to local `mongod 9.0.8` without the old Jest VM handshake error. See [DEPENDENCIES.md §7](./DEPENDENCIES.md#7-test-database--jest--vitest-migration).
 
 ---
@@ -305,12 +305,12 @@ npx vitest run tests/auth.test.js
 - **Triggers:** `push` and `pull_request` to `main`, `SOURAV`, and `v2`.
 - **Matrix:** Node.js `22.x` and `24.x` with `services: mongo:8` (healthchecked via `mongosh`).
 - **Environment:** `NODE_ENV=test`, `MONGO_URI_TEST=mongodb://127.0.0.1:27017/bnodeapi_test`, placeholder 32+ char `JWT_SECRET`/`SESSION_SECRET`, `MONGOMS_DISABLE_POSTINSTALL=1` (skips downloading the in-memory binary in CI).
-- **Steps:** `npm ci` → `npx prettier --check index.js db/ middleware/ routes/ controllers/ models/ utils/` → `npm audit --omit=dev --audit-level=high` → `npm test`.
+- **Steps:** `npm ci` → `npx prettier --check index.js src/ scripts/ tests/` → `npm audit --omit=dev --audit-level=high` → `npm test`.
 - **Deploy job:** runs on pushes to `main` after `test` passes. Uses `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` secrets; skips cleanly if they are not configured.
 
 ### 9.2 Step-by-step Vercel Deployment Checklist
 
-`vercel.json` uses modern `version: 2` `rewrites` routing `/(.*)` to `/index.js`. `index.js` guards `app.listen()` behind `require.main === module` and caches the Mongoose connection in `db/db.js` across warm invocations, with `requireDb` mounted on `/api/v1/*` (skipping `/health`, `/`, `/docs`, `/api/v1/auth/csrf-token`, and 404s).
+`vercel.json` uses explicit v2 `builds` (`@vercel/node` targeting `./index.js` with `"includeFiles": "src/web/home/**"`) and `routes` routing `/(.*)` to `/`. Root `index.js` re-exports `src/app.js` (keeping `src/server.js` separate behind `require.main === module`), and `src/infrastructure/db/mongoose.js` caches the Mongoose connection across warm invocations, with `requireDb` mounted on `/api/v1/*` (skipping `/health`, `/ready`, `/`, `/docs-assets/*`, `/api/v1/auth/csrf-token`, and 404s).
 
 1. **Framework Preset:** set the Vercel project Framework Preset to **`Express`** (or add explicit legacy `builds` back only if forced to `Other`).
 2. **Node.js Runtime:** confirm Vercel selects **Node.js 22.x** (reads `engines.node: ">=22.18.0"` from `package.json`).

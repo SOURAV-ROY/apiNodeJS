@@ -3,16 +3,16 @@
 | Field              | Value                                                                                   |
 | ------------------ | --------------------------------------------------------------------------------------- |
 | System             | `bootcamp-api` (`apiNodeJS`) — DevCamper REST API                                       |
-| Architecture style | Layered MVC monolith (Express 5 + MongoDB/Mongoose 9)                                   |
+| Architecture style | Modular feature-sliced monolith under `src/` (Express 5 + MongoDB/Mongoose 9)           |
 | Module system      | CommonJS (`type` unset in `package.json`)                                               |
 | Runtime            | Node.js `>=22.18.0` (`.nvmrc`: `22.18.0`), npm `>=10.2.4`                               |
-| Base API           | `/api/v1` · Health at `/health` · Swagger UI at `/docs`                                 |
-| Deployment target  | Standalone Node (`node index.js`) or Vercel (`vercel.json` v2 `rewrites` → `/index.js`) |
+| Base API           | `/api/v1` · Interactive Docs & Playground at `/` · Probes at `/health`, `/ready`        |
+| Deployment target  | Standalone Node (`node src/server.js`) or Vercel (`vercel.json` → `./index.js` shim)    |
 | Status             | As-is production codebase verified · planned 9-stage Lifecycle PRD marked **[PLANNED]** |
 | Owner              | SOURAV ROY                                                                              |
-| Last updated       | 2026-12-20                                                                              |
+| Last updated       | 2026-12-21                                                                              |
 
-> **Scope & truthfulness note.** Sections 1–11 describe the repository **as it runs today** after dependency upgrades (`jose`, `zod`, `chalk`, `express-rate-limit` v8, `helmet` 9, `dotenv` 18, `bcryptjs` 3, `mongoose` 9.13.6), security/bug fixes, CI setup, and migration to **Vitest 5.1.2**. Section 12 summarizes **[PLANNED]** evolutions (9-stage Bootcamp Lifecycle PRD) documented in [docs/SYSTEM_DESIGN.md](./docs/SYSTEM_DESIGN.md) and [docs/PRD_BOOTCAMP_LIFECYCLE.md](./docs/PRD_BOOTCAMP_LIFECYCLE.md).
+> **Scope & truthfulness note.** Sections 1–11 describe the repository **as it runs today** after the modular `src/` reorganization, dependency upgrades (`jose`, `zod`, `chalk`, `http-status-codes`, `express-rate-limit` v8, `helmet` 9, `dotenv` 18, `bcryptjs` 3, `mongoose` 9.13.6), pre-compressed interactive API docs on `GET /`, CI setup, and migration to **Vitest 5.1.2** (`82/82` files, `273/273` tests). Folder structure improves maintainability and module extraction readiness, while true billion-transaction scale requires distributed infrastructure (stateless horizontal replicas, Redis cache/rate-limit store, async queues, sharded MongoDB replica sets/read replicas, S3 object storage, edge CDN, and APM/tracing). Section 12 summarizes **[PLANNED]** evolutions (9-stage Bootcamp Lifecycle PRD) documented in [docs/SYSTEM_DESIGN.md](./docs/SYSTEM_DESIGN.md) and [docs/PRD_BOOTCAMP_LIFECYCLE.md](./docs/PRD_BOOTCAMP_LIFECYCLE.md).
 
 ---
 
@@ -50,9 +50,9 @@
 
 ### Key architectural characteristics
 
-- **Single deployable process** exporting the Express `app` from `index.js` so both `node index.js`, Vercel (`@vercel/node`), and Supertest import the same application instance.
-- **No service layer and no database transactions today.** Request handlers in `controllers/` call Mongoose models directly; cross-collection consistency relies on Mongoose document hooks (`pre("save")`, `pre("deleteOne")`, `post("save")`, `post("deleteOne")`).
-- **Centralized error boundary.** Controllers wrap async handlers in `middleware/async.js`, forwarding thrown errors and rejections to `middleware/error.js`.
+- **Single deployable process** exporting the pure Express `app` from `src/app.js` via a thin root `index.js` shim (while `src/server.js` owns the HTTP listener and graceful shutdown) so Vercel (`@vercel/node`), standalone Node, and Supertest share the same app factory.
+- **Modular feature slices (`src/modules/`).** Each domain (`auth`, `bootcamps`, `courses`, `reviews`, `users`, `health`) colocates its `*.routes.js`, `*.controller.js`, `*.model.js`, `*.validator.js`, and `index.js`; `src/modules/models.js` provides a named registry `{ Bootcamp, Course, Review, User }`.
+- **Centralized error boundary & status codes.** Controllers wrap async handlers in `src/shared/middleware/async.js`, use `StatusCodes.*` from `http-status-codes`, and forward errors to `src/shared/middleware/error.js`.
 - **Read-optimized.** Read endpoints, `protect` lookups, and pre-update ownership checks chain `.lean()` (and `.select("user")` / `.select("_id")` where appropriate) to skip Mongoose hydration.
 
 ---
@@ -101,44 +101,50 @@ flowchart LR
 
 ```text
 apiNodeJS/
-├── index.js                  # Entry point: consolidated env checks, cached DB connect, middleware, /health, requireDb, routes, Swagger, JSON 404, error handler, graceful shutdown
-├── seeder.js                 # CLI fixture loader/purger (-i | -d, optional --test / -t)
-├── package.json              # Scripts (vitest), engines (>=22.18.0), license MIT, CommonJS
+├── index.js                  # Thin root shim re-exporting src/app.js (starts src/server.js when run directly)
+├── package.json              # start: node src/server.js, seed: node scripts/seeder.js, engines (>=22.18.0)
 ├── .nvmrc                    # Pinned Node.js version (22.18.0)
-├── vercel.json               # Vercel v2 rewrites -> /index.js (use Express Framework Preset)
-├── vitest.config.mjs         # Vitest 5 config (globals, node env, globalSetup, fileParallelism: false)
+├── vercel.json               # @vercel/node targeting ./index.js with includeFiles: "src/web/home/**"
+├── .vercelignore             # Excludes tests, docs, scripts, _data, logs, configs from serverless bundle
+├── vitest.config.mjs         # Dual Vitest 5 projects: tests/unit (parallel) + tests/integration (serial)
 ├── .github/workflows/ci.yml  # GitHub Actions CI (Node 22.x/24.x, mongo:8, Prettier, audit, tests, main deploy)
-├── config/
-│   └── config.json           # { "hostname": "bootcamps.vercel.app" } (bare hostname fallback for forgotPassword)
-├── db/
-│   ├── db.js                 # Cached connectDB() (global.__mongooseConn) selecting MONGO_URI vs MONGO_URI_TEST
-│   └── index.js              # Re-exports connectDB
-├── routes/                   # 5 Express routers + named index.js barrel
-│   ├── authRoute.js          # /api/v1/auth (+ 4 express-rate-limit v8 auth limiters)
-│   ├── bootcampsRoute.js     # /api/v1/bootcamps (mounts nested coursesRoute & reviewsRoute; radiusParamsSchema)
-│   ├── coursesRoute.js       # /api/v1/courses and /:bootcampId/courses (mergeParams: true)
-│   ├── reviewsRoute.js       # /api/v1/reviews and /:bootcampId/reviews (mergeParams: true)
-│   ├── usersRoute.js         # /api/v1/users (global protect + authorize("admin"))
-│   └── index.js
-├── controllers/              # 5 controller modules + explicit named index.js barrel (31 exports)
-├── middleware/               # auth (jose), validate (zod), advancedResults, async, error, requestLogger (wired), logger, named index.js
-├── models/                   # BootcampModel, CourseModel, ReviewModel, UserModel + index.js barrel
-├── utils/
-│   ├── ErrorResponse.js      # Custom Error carrying statusCode, errors, source
-│   ├── geocoder.js           # Serialized, rate-paced, retrying wrapper over node-geocoder (chalk)
-│   ├── sendMail.js           # Nodemailer 10 SMTP helper (port-aware secure + timeouts)
-│   ├── index.js              # Re-exports ErrorResponse, geocoder, sendMail
-│   ├── validators/           # 6 Zod 4 schema modules + namespaced index.js barrel
-│   └── csrf/                 # verify_csrf.test.js + manual CSRF scripts
-├── _data/                    # bootcamps.json, courses.json, users.json, reviews.json + legacy generators
+├── src/
+│   ├── app.js                # Pure Express 5 app factory (middleware, home docs, probes, routers, 404, errors)
+│   ├── server.js             # HTTP listener + graceful shutdown (SIGTERM, SIGINT, unhandledRejection)
+│   ├── config/
+│   │   ├── env.js            # Consolidated env loading & production secret validation
+│   │   ├── config.json       # { "hostname": "bootcamps.vercel.app" } fallback for forgotPassword
+│   │   └── index.js
+│   ├── infrastructure/
+│   │   ├── db/               # mongoose.js (cached serverless connection & pool shared with MongoStore) + index.js
+│   │   ├── geocoder/         # geocoder.js (LRU/TTL cache, serialized retry queue, 8s timeout) + index.js
+│   │   ├── mail/             # sendMail.js (pooled Nodemailer 10 SMTP helper) + index.js
+│   │   └── index.js
+│   ├── shared/
+│   │   ├── errors/           # ErrorResponse.js + index.js
+│   │   ├── utils/            # pickAllowedFields.js + index.js
+│   │   ├── validators/       # common.validator.js (idSchema, querySchema, radiusParamsSchema) + index.js
+│   │   └── middleware/       # advancedResults, async, auth, error, rateLimiter, requestLogger, validate + index.js
+│   ├── modules/
+│   │   ├── models.js         # Named registry { Bootcamp, Course, Review, User }
+│   │   ├── health/           # health.routes.js (/health, /ready) + index.js
+│   │   ├── auth/             # auth.{routes,controller,validator}.js + index.js
+│   │   ├── bootcamps/        # bootcamp.{routes,controller,model,validator}.js + index.js
+│   │   ├── courses/          # course.{routes,controller,model,validator}.js + index.js
+│   │   ├── reviews/          # review.{routes,controller,model,validator}.js + index.js
+│   │   └── users/            # user.{routes,controller,model,validator}.js + index.js
+│   └── web/home/             # index.html, styles.css, api-spec.js, app.js, homeAssets.js (pre-compressed Brotli/Gzip)
 ├── scripts/
-│   └── test_geocoder.js      # Standalone CLI geocoder smoke check
+│   ├── seeder.js             # CLI fixture loader/purger (-i | -d, optional --test / -t)
+│   ├── test_geocoder.js      # Standalone CLI geocoder smoke check
+│   └── csrf/                 # Manual CSRF diagnostic scripts
+├── _data/                    # bootcamps.json, courses.json, users.json, reviews.json + legacy generators
 ├── docs/                     # Specs, API reference, schema, flow, dependencies, swagger.json
-├── tests/                    # 79 Vitest test files + globalSetup.mjs + helpers/cjsMock.js
-├── backup/                   # Unreferenced backup files (2 files)
-├── test/                     # Empty directory
-├── demo.js / CMD.txt         # Unrelated standalone scratch files
-└── app.log                   # Local log file (gitignored)
+└── tests/
+    ├── globalSetup.mjs       # Uses MONGO_URI_TEST or starts mongodb-memory-server
+    ├── helpers/cjsMock.js    # CommonJS mock helper for Vitest 5
+    ├── unit/                 # 74 unit test files (parallel, maxWorkers: 4)
+    └── integration/          # 8 MongoDB-backed integration test files (serial)
 ```
 
 ### 3.2 Layer responsibilities
@@ -560,20 +566,20 @@ sequenceDiagram
 
 ### 9.3 Deployment topologies & CI
 
-- **Standalone Node (`npm start`):** `require.main === module` is true → `app.listen(PORT)` starts and attaches graceful shutdown handlers for `SIGTERM`, `SIGINT`, and `unhandledRejection` (closes HTTP server and Mongoose connection, with a 10s forced exit timer).
-- **Vercel (`vercel.json`):** Uses modern `version: 2` `$schema` + `rewrites` routing `/(.*)` to `/index.js`. `engines.node >=22.18.0` selects Node 22.x on Vercel. Select the **Express** Framework Preset (or re-add legacy `builds` if using `Other`). `db/db.js` caches `{ conn, promise, url }` on `global.__mongooseConn`, and `requireDb` ensures connectivity lazily on `/api/v1/*` routes (skipping `/`, `/health`, `/docs`, `/api/v1/auth/csrf-token`, and 404s). Local disk (`./public/uploads`) remains ephemeral on serverless.
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs on `push`/`pull_request` to `["main", "SOURAV", "v2"]` across Node `["22.x", "24.x"]` with `services: mongo:8` (healthchecked), `MONGOMS_DISABLE_POSTINSTALL: "1"`, `npm ci`, Prettier check (`index.js db/ middleware/ routes/ controllers/ models/ utils/`), `npm audit --omit=dev --audit-level=high`, `npm test`, and a safely gated Vercel deploy job on `main` (skips cleanly when secrets are unset).
+- **Standalone Node (`npm start`):** Runs `node src/server.js`, which binds `PORT` and attaches graceful shutdown handlers for `SIGTERM`, `SIGINT`, and `unhandledRejection` (closes HTTP server and Mongoose connection, with a 10s forced exit timer).
+- **Vercel (`vercel.json`):** Uses v2 `builds` (`@vercel/node` targeting `./index.js` with `"includeFiles": "src/web/home/**"`) and `routes` forwarding `/(.*)` to `/`. Root `index.js` re-exports `src/app.js`; `src/infrastructure/db/mongoose.js` caches `{ conn, promise, url }` on `global.__mongooseConn`, and `requireDb` connects lazily on `/api/v1/*` routes (skipping `/`, `/docs-assets/*`, `/health`, `/ready`, `/api/v1/auth/csrf-token`, and 404s). Local disk (`./public/uploads`) remains ephemeral on serverless.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Runs on `push`/`pull_request` to `["main", "SOURAV", "v2"]` across Node `["22.x", "24.x"]` with `services: mongo:8` (healthchecked), `MONGOMS_DISABLE_POSTINSTALL: "1"`, `npm ci`, Prettier check (`index.js src/ scripts/ tests/`), `npm audit --omit=dev --audit-level=high`, `npm test`, and a safely gated Vercel deploy job on `main` (skips cleanly when secrets are unset).
 
 ---
 
 ## 10. Testing & Quality Architecture
 
-- **Framework:** **Vitest `^5.1.2`** (`5.1.2`) + Supertest `^7.3.2` (`7.3.2`), run via `npm test` (`vitest run`) and `npm run test:watch` (`vitest`). Jest and Babel were removed (`babel.config.json` and `jest.config.js` deleted).
-- **Configuration:** `vitest.config.mjs` sets `environment: "node"`, `globals: true`, `include: ["tests/**/*.test.js", "utils/csrf/**/*.test.js"]`, `globalSetup: ["./tests/globalSetup.mjs"]`, `fileParallelism: false`, `testTimeout: 30000`, `hookTimeout: 30000`.
-- **Database provisioning:** `tests/globalSetup.mjs` respects `MONGO_URI_TEST` when explicitly set (CI `services: mongo:8`) and otherwise starts `mongodb-memory-server@12.1.0` automatically. Under Vitest, `mongoose@9.13.6` (`mongodb@7.9.1`) also connects directly to local `mongod 9.0.8` without the old Jest VM handshake issue.
-- **CJS mocking:** `tests/helpers/cjsMock.js` mocks/restores `require.cache` modules safely under Vitest 5 (zero leftover `jest.*` references).
-- **Suite status:** **80/80 test files (79 in `tests/` + `utils/csrf/verify_csrf.test.js`), 255/255 tests passing, 0 failed (`73.05s`)**, zero `ERR_ERL_*` / `WRN_ERL_*` / dotenv banner warnings. Includes 3 new suites: `tests/production_security.test.js`, `tests/auth_jose_and_validators.test.js`, and `tests/models_controllers_production.test.js`.
-- **Formatting:** Prettier `3.10.3` (`npm run format`; checked in CI on source directories).
+- **Framework:** **Vitest `^5.1.2`** (`5.1.2`) + Supertest `^7.3.2` (`7.3.2`), run via `npm test` (`vitest run`) and `npm run test:watch` (`vitest`).
+- **Configuration:** `vitest.config.mjs` defines two projects: `unit` (`tests/unit/**/*.test.js`, parallel, `maxWorkers: 4`) and `integration` (`tests/integration/*.test.js`, serial, `globalSetup: ["./tests/globalSetup.mjs"]`, `testTimeout`/`hookTimeout: 30000`).
+- **Database provisioning:** `tests/globalSetup.mjs` respects `MONGO_URI_TEST` when explicitly set (CI `services: mongo:8`) and otherwise starts `mongodb-memory-server@12.1.0` automatically.
+- **CJS mocking:** `tests/helpers/cjsMock.js` mocks/restores `require.cache` modules safely under Vitest 5 (matching `src/` modules, `scripts/seeder.js`, and root `index.js`).
+- **Suite status:** **82/82 test files (`74` unit + `8` integration), 273/273 tests passing, 0 failed (`26.16s`)**.
+- **Formatting:** Prettier `3.10.3` (`npm run format`; checked in CI on `index.js src/ scripts/ tests/`).
 
 ---
 

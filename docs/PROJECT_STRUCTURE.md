@@ -3,10 +3,10 @@
 | Field            | Value                                                                                                                                                                                                      |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | System           | bootcamp-api (`apiNodeJS`)                                                                                                                                                                                 |
-| Document version | 3.0                                                                                                                                                                                                        |
-| Status           | Sections 1–8 updated to implemented production codebase · Sections 9–10 proposed                                                                                                                           |
+| Document version | 4.0                                                                                                                                                                                                        |
+| Status           | Modular feature-sliced monolith under `src/` (Sections 1–8) · Planned distributed scale roadmap noted                                                                                                      |
 | Owner            | SOURAV ROY                                                                                                                                                                                                 |
-| Last updated     | 2026-12-20                                                                                                                                                                                                 |
+| Last updated     | 2026-12-21                                                                                                                                                                                                 |
 | Module system    | CommonJS (`type` unset)                                                                                                                                                                                    |
 | Companion docs   | [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) · [PROJECT_FLOW.md](./PROJECT_FLOW.md) · [API_REFERENCE.md](./API_REFERENCE.md) · [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) · [DEPENDENCIES.md](./DEPENDENCIES.md) |
 
@@ -35,65 +35,64 @@
 
 ### 1.1 Size
 
-| Area                                                                                                                                                          | Files   | Lines      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------- |
-| `tests/` (`79` `*.test.js` + `globalSetup.mjs` + `helpers/cjsMock.js`)                                                                                        | 81      | 7,991      |
-| `controllers/`                                                                                                                                                | 6       | 1,197      |
-| `models/`                                                                                                                                                     | 5       | 486        |
-| `middleware/`                                                                                                                                                 | 8       | 460        |
-| `utils/` (incl. `validators/` & `csrf/verify_csrf.test.js`)                                                                                                   | 14      | 441        |
-| `routes/`                                                                                                                                                     | 6       | 381        |
-| `index.js`                                                                                                                                                    | 1       | 316        |
-| `seeder.js`                                                                                                                                                   | 1       | 142        |
-| `db/`                                                                                                                                                         | 2       | 71         |
-| `scripts/`                                                                                                                                                    | 1       | 37         |
-| `config/`                                                                                                                                                     | 1       | 2          |
-| `_data/`                                                                                                                                                      | 6       | 476        |
-| **Application runtime source** (`index.js` + `seeder.js` + `db/` + `config/` + `routes/` + `controllers/` + `models/` + `middleware/` + `utils/` excl. tests) | **~49** | **~3,530** |
+| Area                                                                                       | Files | Lines |
+| ------------------------------------------------------------------------------------------ | ----- | ----- |
+| `index.js` (thin root shim)                                                                | 1     | 9     |
+| `src/app.js` + `src/server.js`                                                             | 2     | 272   |
+| `src/config/` (`env.js`, `config.json`, `index.js`)                                        | 3     | 77    |
+| `src/infrastructure/` (`db/`, `geocoder/`, `mail/`, barrel)                                | 7     | 342   |
+| `src/shared/` (`errors/`, `utils/`, `validators/`, `middleware/`)                          | 14    | 692   |
+| `src/modules/` (`auth`, `bootcamps`, `courses`, `reviews`, `users`, `health`, `models.js`) | 27    | 2,498 |
+| `src/web/home/` (interactive API docs & playground + `homeAssets.js`)                      | 5     | 6,497 |
+| `scripts/` (`seeder.js`, `test_geocoder.js`, `csrf/`)                                      | 4     | 239   |
+| `tests/unit/`                                                                              | 74    | 8,214 |
+| `tests/integration/`                                                                       | 8     | 869   |
+| `tests/helpers/` (`cjsMock.js`) + `tests/globalSetup.mjs`                                  | 2     | —     |
 
-Tests total **80 files / 255 tests** (79 in `tests/` + `utils/csrf/verify_csrf.test.js`), all passing on Vitest 5.1.2.
+Tests total **82 files / 273 tests** (`74` parallel unit suites + `8` serial integration suites), all passing on **Vitest 5.1.2** (`26.16s`).
 
 ### 1.2 Top-level tree
 
-```
+```text
 apiNodeJS/
-├── index.js                  # App wiring, env checks, cached DB, requestLogger, /health, requireDb, routes, JSON 404, graceful shutdown
-├── seeder.js                 # Data import / destroy (dependency-ordered batches)
-├── package.json              # main: index.js, CommonJS, engines.node >=22.18.0, license: MIT
-├── package-lock.json
+├── index.js                  # Thin root shim re-exporting src/app.js (starts src/server.js when run directly)
+├── package.json              # main: index.js, start: node src/server.js, seed: node scripts/seeder.js
 ├── .nvmrc                    # 22.18.0
-├── vitest.config.mjs         # Vitest 5 config (globals, node env, globalSetup.mjs, fileParallelism: false)
-├── vercel.json               # Vercel v2 rewrites -> /index.js
-├── .github/workflows/ci.yml  # GitHub Actions CI (Node 22.x/24.x, mongo:8, Prettier, audit, tests, main deploy)
-├── .prettierrc  .prettierignore
-├── .env  .env.example        # .env gitignored; .env.example scrubbed to placeholders
-├── .gitignore
-├── README.md  LICENSE        # MIT
-├── public/                   # Gitignored; auto-created recursively on photo upload
-├── app.log                   # Local log file (gitignored)
-├── CMD.txt                   # Ad-hoc command scratchpad
-├── demo.js                   # Standalone HTTP demo — not part of the app
-│
-├── config/                   # 1 file (config.json — bare hostname, USED by forgotPassword)
-├── controllers/              # 6 files (explicit named index.js barrel)
-├── db/                       # 2 files (cached serverless Mongoose connection)
-├── docs/                     # 10 files
-├── middleware/               # 8 files (explicit named index.js barrel; requestLogger wired)
-├── models/                   # 5 files (Bootcamp, Course, Review, User + barrel)
-├── routes/                   # 6 files
-├── scripts/                  # 1 file
-├── tests/                    # 81 files (79 *.test.js + globalSetup.mjs + helpers/cjsMock.js)
-├── utils/                    # 14 files
-│   ├── csrf/                 # 3 files (incl. verify_csrf.test.js)
-│   └── validators/           # 7 files (6 Zod 4 modules + namespaced barrel)
-├── _data/                    # 6 files — seed fixtures + 2 legacy generators
-├── backup/                   # 2 files — not referenced anywhere
-├── test/                     # Empty directory
-│
-├── .cursor/  .jules/  .qodo/ .puku-cli/   # Tooling
-├── .idea/                    # JetBrains — gitignored
-└── node_modules/
+├── vitest.config.mjs         # Dual projects: tests/unit (parallel) + tests/integration (serial)
+├── vercel.json               # @vercel/node targeting ./index.js with includeFiles: "src/web/home/**"
+├── .vercelignore             # Excludes tests, docs, scripts, _data, logs, configs from serverless bundle
+├── .github/workflows/ci.yml  # Prettier check on index.js src/ scripts/ tests/, audit, tests, main deploy
+├── src/
+│   ├── app.js                # Pure Express 5 app factory
+│   ├── server.js             # HTTP listener + graceful shutdown (SIGTERM, SIGINT, unhandledRejection)
+│   ├── config/               # env.js, config.json, index.js
+│   ├── infrastructure/       # db/mongoose.js, geocoder/geocoder.js, mail/sendMail.js (+ barrels)
+│   ├── shared/               # errors/, utils/, validators/common.validator.js, middleware/ (+ barrels)
+│   ├── modules/
+│   │   ├── models.js         # Named model registry { Bootcamp, Course, Review, User }
+│   │   ├── health/           # health.routes.js (/health, /ready)
+│   │   ├── auth/             # auth.{routes,controller,validator}.js + index.js
+│   │   ├── bootcamps/        # bootcamp.{routes,controller,model,validator}.js + index.js
+│   │   ├── courses/          # course.{routes,controller,model,validator}.js + index.js
+│   │   ├── reviews/          # review.{routes,controller,model,validator}.js + index.js
+│   │   └── users/            # user.{routes,controller,model,validator}.js + index.js
+│   └── web/home/             # index.html, styles.css, api-spec.js, app.js, homeAssets.js
+├── scripts/
+│   ├── seeder.js             # Dependency-ordered fixture import/destroy (-i | -d [--test])
+│   ├── test_geocoder.js      # Standalone CLI geocoder smoke check
+│   └── csrf/                 # Manual CSRF diagnostic scripts
+├── tests/
+│   ├── globalSetup.mjs       # Uses MONGO_URI_TEST or starts mongodb-memory-server
+│   ├── helpers/cjsMock.js    # CommonJS require.cache mock helper for Vitest 5
+│   ├── unit/                 # 74 unit test files
+│   └── integration/          # 8 MongoDB-backed integration test files
+├── _data/                    # Seed fixtures (bootcamps, courses, users, reviews)
+└── docs/                     # Documentation & swagger.json
 ```
+
+> **Legacy note:** Earlier top-level `config/`, `db/`, `models/`, `controllers/`, `routes/`, `middleware/`, `utils/`, `views/`, and root `seeder.js` have been fully migrated into `src/`, `scripts/`, and `tests/`. Sections 2–10 below retain historical context where helpful; follow the `src/` layout above for all new code.
+
+> **Scaling note:** This modular layout optimizes maintainability and team velocity. Handling billion-transaction workloads additionally requires distributed infrastructure (horizontal stateless replicas, Redis cache & rate-limit store, async message queues, sharded MongoDB replica sets / read replicas, S3 object storage, CDN caching, and APM/tracing).
 
 ### 1.3 `public/` upload directory (auto-created)
 
