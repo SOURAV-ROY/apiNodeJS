@@ -1273,6 +1273,8 @@ html[data-theme="light"] .icon-sun {
   background: var(--bg-card);
   border: 1px solid var(--border);
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 58px;
   transition: border-color 0.14s;
 }
 
@@ -1281,6 +1283,7 @@ html[data-theme="light"] .icon-sun {
 }
 
 .ep-card.open {
+  content-visibility: visible;
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 

@@ -18,13 +18,34 @@ describe("Home Page API Documentation & Playground", () => {
     expect(res.text).toContain("/docs-assets/api-spec.js");
     expect(res.text).toContain("/docs-assets/app.js");
 
-    // Ensure strict Helmet script-src 'self' compliance: no inline <script> bodies, style= attrs, or on* handlers
-    const scriptTags =
-      res.text.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || [];
+    // Ensure strict Helmet script-src 'self' compliance without HTML-filtering regexes (CodeQL js/bad-tag-filter)
+    const lowerHtml = res.text.toLowerCase();
+    const scriptTags = [];
+    let cursor = 0;
+    while (cursor < lowerHtml.length) {
+      const start = lowerHtml.indexOf("<script", cursor);
+      if (start === -1) break;
+      const nextChar = lowerHtml[start + 7];
+      if (nextChar && !/[\s>/]/.test(nextChar)) {
+        cursor = start + 7;
+        continue;
+      }
+      const openEnd = res.text.indexOf(">", start);
+      expect(openEnd).toBeGreaterThan(start);
+      const openTag = res.text.slice(start, openEnd + 1);
+      const closeStart = lowerHtml.indexOf("</script", openEnd + 1);
+      expect(closeStart).toBeGreaterThan(openEnd);
+      const closeEnd = res.text.indexOf(">", closeStart);
+      expect(closeEnd).toBeGreaterThan(closeStart);
+      const innerBody = res.text.slice(openEnd + 1, closeStart);
+      scriptTags.push({ openTag, innerBody });
+      cursor = closeEnd + 1;
+    }
+
     expect(scriptTags.length).toBe(2);
-    for (const tag of scriptTags) {
-      expect(tag).toMatch(/\bsrc="\/docs-assets\//);
-      expect(tag).toMatch(/><\/script>$/);
+    for (const { openTag, innerBody } of scriptTags) {
+      expect(openTag).toMatch(/\bsrc="\/docs-assets\//);
+      expect(innerBody).toBe("");
     }
     expect(res.text).not.toMatch(/\son[a-z]+=/i);
     expect(res.text).not.toMatch(/\sstyle=/i);
@@ -43,9 +64,75 @@ describe("Home Page API Documentation & Playground", () => {
     expect(appJs.status).toBe(200);
     expect(appJs.headers["content-type"]).toMatch(/javascript/i);
 
-    // Directory root should not serve index.html
+    // Directory root should not serve index.html; traversal attempts fall through to 404
     const dirRoot = await request(app).get("/docs-assets/");
     expect(dirRoot.status).toBe(404);
+    const traversal = await request(app).get("/docs-assets/../index.js");
+    expect(traversal.status).toBe(404);
+  });
+
+  it("pre-compresses home docs (br/gzip), emits content hashes, ETags, 304s, and Vercel CDN cache headers", async () => {
+    const express = require("express");
+    const { createHomeDocsHandlers } = require("../utils/homeAssets");
+    const prodApp = express();
+    const { homeHandler, assetHandler, bundle } = createHomeDocsHandlers({
+      isProduction: true,
+    });
+    prodApp.get("/", homeHandler);
+    prodApp.use("/docs-assets", assetHandler);
+
+    // Home HTML has ?v=<hash> cache-busting query strings and edge s-maxage caching
+    const home = await request(prodApp)
+      .get("/")
+      .set("Accept-Encoding", "br, gzip");
+    expect(home.status).toBe(200);
+    expect(home.headers["content-encoding"]).toBe("br");
+    expect(home.headers["vary"]).toContain("Accept-Encoding");
+    expect(home.headers["cache-control"]).toBe(
+      "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400",
+    );
+    expect(home.headers["etag"]).toBeDefined();
+    expect(home.text).toContain(
+      `/docs-assets/styles.css?v=${bundle.assets.get("styles.css").hash}`,
+    );
+    expect(home.text).toContain(
+      `/docs-assets/api-spec.js?v=${bundle.assets.get("api-spec.js").hash}`,
+    );
+    expect(home.text).toContain(
+      `/docs-assets/app.js?v=${bundle.assets.get("app.js").hash}`,
+    );
+
+    // Conditional request returns 304 Not Modified
+    const notMod = await request(prodApp)
+      .get("/")
+      .set("If-None-Match", home.headers["etag"]);
+    expect(notMod.status).toBe(304);
+
+    // Gzip fallback works
+    const gz = await request(prodApp)
+      .get("/docs-assets/app.js")
+      .set("Accept-Encoding", "gzip");
+    expect(gz.status).toBe(200);
+    expect(gz.headers["content-encoding"]).toBe("gzip");
+    expect(gz.headers["cache-control"]).toBe(
+      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+    );
+
+    // Versioned asset gets 1-year immutable CDN cache header
+    const appHash = bundle.assets.get("app.js").hash;
+    const immut = await request(prodApp)
+      .get(`/docs-assets/app.js?v=${appHash}`)
+      .set("Accept-Encoding", "br");
+    expect(immut.status).toBe(200);
+    expect(immut.headers["content-encoding"]).toBe("br");
+    expect(immut.headers["cache-control"]).toBe(
+      "public, max-age=31536000, immutable",
+    );
+
+    // Verify GET / bypasses session cookie creation & rate-limit headers
+    const rootRes = await request(app).get("/");
+    expect(rootRes.headers["set-cookie"]).toBeUndefined();
+    expect(rootRes.headers["ratelimit-limit"]).toBeUndefined();
   });
 
   it("api-spec.js covers all 35 endpoints across 6 groups with valid structure and exact field rules", () => {

@@ -42,14 +42,24 @@ const connectDB = async () => {
   }
 
   if (!cached.promise) {
-    cached.promise = mongoose.connect(dbURL).then((connect) => {
-      console.log(
-        chalk.blue.underline.bold(
-          `MongoDB Connected : ${connect.connection.host}/${connect.connection.name}`,
-        ),
-      );
-      return connect;
-    });
+    const isProd = process.env.NODE_ENV === "production";
+    cached.promise = mongoose
+      .connect(dbURL, {
+        // Serverless-friendly pooling & fast-fail timeouts; disable autoIndex in prod to cut cold-start latency
+        maxPoolSize: 10,
+        minPoolSize: 0,
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 45000,
+        autoIndex: !isProd,
+      })
+      .then((connect) => {
+        console.log(
+          chalk.blue.underline.bold(
+            `MongoDB Connected : ${connect.connection.host}/${connect.connection.name}`,
+          ),
+        );
+        return connect;
+      });
   }
 
   try {
