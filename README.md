@@ -3,8 +3,8 @@
 Express + MongoDB REST API for the **DevCamper** application: bootcamps, the courses and reviews attached to them, and the users who own them.
 
 - **Local Base URL**: `http://localhost:4444/api/v1`
-- **Interactive Docs**: `http://localhost:4444/docs` (Swagger UI)
-- **OpenAPI Spec**: [`docs/swagger.json`](docs/swagger.json)
+- **Interactive Docs & Playground**: `http://localhost:4444/` (strict-CSP, pre-compressed Brotli/Gzip dashboard)
+- **OpenAPI Spec**: [`docs/swagger.json`](docs/swagger.json) (Swagger UI route currently commented out)
 - **Live Example**: `https://bootcamps.vercel.app/api/v1/bootcamps`
 
 ## Tech Stack
@@ -16,7 +16,7 @@ Express + MongoDB REST API for the **DevCamper** application: bootcamps, the cou
 | Database | MongoDB through Mongoose 9 (`9.13.6`, driver `mongodb@7.9.1`) |
 | Validation | Zod 4 (`4.6.7`) schemas on `params`, `body`, and `query` per route |
 | Authentication | `jose` (`5.10.0`) HS256 JWT with `tokenVersion` revocation (Bearer header or `httpOnly` cookie) + `lusca` CSRF tokens |
-| Security & Logging | `helmet` 9, centralized `express-rate-limit` 8 (`middleware/rateLimiter.js`), `cors` allowlist, `hpp`, `express-mongo-sanitize`, `chalk` 4, structured JSON `requestLogger` (`X-Request-Id`) |
+| Security & Logging | `helmet` 9, centralized `express-rate-limit` 8 (`src/shared/middleware/rateLimiter.js`), `cors` allowlist, `hpp`, `express-mongo-sanitize`, `chalk` 4, `http-status-codes` 2, structured JSON `requestLogger` (`X-Request-Id`) |
 | Geocoding | `node-geocoder` (LocationIQ by default) with bounded LRU/TTL cache, retry queue, and `8s` timeout |
 | Email | Nodemailer 10 over SMTP with cached pooled transporter |
 | Dev & Testing | Native `node --watch --inspect`, Vitest 5 (`5.1.2`) split into parallel `unit` and serial `integration` projects + Supertest 7 (`mongodb-memory-server` fallback) |
@@ -35,20 +35,20 @@ npm run dev            # http://localhost:4444
 
 MongoDB must be reachable at `MONGO_URI` before the server starts.
 
-> **Gotcha:** keep `NODE_ENV=development` in `.env` while developing. `index.js`
-> skips `connectDB()` when `NODE_ENV=test`, and the seeder writes to
+> **Gotcha:** keep `NODE_ENV=development` in `.env` while developing. `src/app.js`
+> skips `connectDB()` when `NODE_ENV=test`, and `scripts/seeder.js` writes to
 > `MONGO_URI_TEST` instead of `MONGO_URI`.
 
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Dev server with native `node --watch --inspect index.js` (zero `nodemon` dependency) |
-| `npm start` | Production server (`node index.js`) |
+| `npm run dev` | Dev server with native `node --watch --inspect src/server.js` (zero `nodemon` dependency) |
+| `npm start` | Production server (`node src/server.js`) |
 | `npm test` | Full Vitest suite (`vitest run`: parallel `unit` + serial `integration`) |
 | `npm run test:watch` | Vitest watch mode (`vitest`) |
 | `npm run format` | Write Prettier formatting across the repo |
-| `npm run seed` | Import `_data/*.json` into `MONGO_URI` |
+| `npm run seed` | Import `_data/*.json` into `MONGO_URI` (`node scripts/seeder.js -i`) |
 | `npm run seed:destroy` | Drop all seeded collections |
 | `npm run seed:test` | Import fixtures into `MONGO_URI_TEST` |
 | `npm run seed:test:destroy` | Drop collections on the test DB |
@@ -67,7 +67,7 @@ Copy `.env.example` to `.env`. Never commit `.env` — it is git-ignored.
 | `MONGO_URI_TEST` | Database used by integration tests and `--test` seeding (optional under Vitest; falls back to `mongodb-memory-server`) |
 | `TEST_USE_MONGO_STORE` | Set to `"true"` to force `connect-mongo` session storage during tests |
 | `CORS_ORIGIN` | Comma-separated browser origin allowlist (`credentials: true`); unset allows dev/test origins and denies cross-origin browsers in prod |
-| `APP_URL` | Optional full base URL for password-reset emails (falls back to bare `hostname` from `config/config.json`) |
+| `APP_URL` | Optional full base URL for password-reset emails (falls back to bare `hostname` from `src/config/config.json`) |
 | `GEOCODER_PROVIDER` | `node-geocoder` provider (e.g. `locationiq`) |
 | `GEOCODER_API_KEY` | Geocoding provider API key |
 | `FILE_UPLOAD_PATH` | Upload target for bootcamp photos (default `./public/uploads`, auto-created) |
@@ -109,34 +109,42 @@ Unmatched routes return JSON `404` `{ success: false, error: "Route not found" }
 
 ## Project Structure
 
+Modular **feature-sliced monolith** under `src/` with a thin root `index.js` shim for Vercel and backwards-compatible imports:
+
 ```text
-index.js                 App bootstrap: env checks, cached DB connect, middleware pipeline, /health, /ready, routes, Swagger UI, JSON 404, graceful shutdown
-seeder.js                Fixture import / destroy (dependency-ordered batches)
-vitest.config.mjs        Vitest 5 dual-project config (parallel unit + serial integration)
-vercel.json              Vercel v2 @vercel/node builds/routes config targeting ./index.js
-.nvmrc                   Pinned Node.js version (22.18.0)
-.github/workflows/ci.yml GitHub Actions CI (Node 22.x/24.x, mongo:8, Prettier, audit, tests, main deploy)
-db/                      Cached Mongoose connection (serverless-safe); shared with MongoStore via clientPromise
-routes/                  One router per resource + named index barrel (per-route sort allowlists)
-controllers/             Request handlers + explicit named index barrel
-models/                  Mongoose schemas, hooks, statics, and indexes
-middleware/              advancedResults, async, auth, error, rateLimiter, requestLogger, validate + explicit named barrel
-utils/                   geocoder (LRU/TTL cache), pickAllowedFields, sendMail (pooled SMTP), ErrorResponse, validators/ (Zod 4), csrf/
-_data/                   JSON fixtures (bootcamps, courses, users, reviews)
-config/                  config.json (bare hostname fallback for password-reset URLs)
-tests/                   Vitest + Supertest suites, globalSetup.mjs, helpers/cjsMock.js
-docs/                    Guides, ARCHITECTURE/DEPENDENCIES/SCHEMA/FLOW/SYSTEM_DESIGN, swagger.json
+index.js                  Thin root shim re-exporting src/app.js (starts src/server.js when run directly)
+vitest.config.mjs         Vitest 5 dual-project config (parallel tests/unit + serial tests/integration)
+vercel.json               Vercel v2 @vercel/node config targeting ./index.js (includes src/web/home/**)
+.nvmrc                    Pinned Node.js version (22.18.0)
+.github/workflows/ci.yml  GitHub Actions CI (Node 22.x/24.x, mongo:8, Prettier, audit, tests, main deploy)
+src/
+  app.js                  Pure Express 5 app factory (middleware, home docs, health, API routers, 404, errors)
+  server.js               HTTP listener + graceful shutdown (SIGTERM, SIGINT, unhandledRejection)
+  config/                 env.js validation, config.json (hostname fallback), index.js barrel
+  infrastructure/         External I/O adapters: db/ (cached Mongoose), geocoder/ (LRU/TTL), mail/ (pooled SMTP)
+  shared/                 Cross-cutting code: errors/, utils/, validators/ (common Zod 4), middleware/
+  modules/                Feature slices (auth, bootcamps, courses, reviews, users, health) + models.js registry
+  web/home/               Interactive API docs & playground (pre-compressed Brotli/Gzip, strict CSP, ETag/304)
+scripts/                  seeder.js, test_geocoder.js, csrf/ manual diagnostic scripts
+_data/                    JSON fixtures (bootcamps, courses, users, reviews)
+tests/
+  unit/                   74 unit test suites (parallel, maxWorkers: 4, no DB startup)
+  integration/            8 MongoDB-backed suites (serial, globalSetup.mjs)
+  helpers/cjsMock.js      CommonJS mock helper for Vitest 5
+docs/                     Guides, DEPENDENCIES/SCHEMA/FLOW/SYSTEM_DESIGN, swagger.json
 ```
+
+> **Note on billion-transaction scale:** Modular organization keeps domains cleanly decoupled for team velocity and horizontal extraction, but folder layout alone does not deliver billion-request throughput. Reaching that scale requires distributed infrastructure outside this repo: stateless horizontal replicas, shared Redis cache & distributed rate-limit store, message queues for async work (email, geocoding, media), sharded MongoDB replica sets with read replicas, object storage (S3/R2) for uploads, edge CDN caching, and APM/distributed tracing.
 
 ## How a Request Flows
 
-1. `index.js` loads `.env` (`dotenv.config({ quiet: true })`), sets `trust proxy: 1`, and applies global security/perf layers: `helmet` 9 → `compression` → `cors` allowlist.
-2. Operational and static routes (`GET /health`, `GET /ready`, `express.static("public")`) respond immediately without consuming rate-limit quota, opening sessions, or writing noisy request logs.
-3. API traffic runs: `express.json({ limit: "100kb" })` → `cookie-parser` → `requestLogger` (sets `X-Request-Id`, skips `test`) → `morgan("short")` (`development` only) → bounded `fileUpload` (`413` over limit) → in-place `mongoSanitize` (`body`, `params`, `query`) → `globalLimiter` (`middleware/rateLimiter.js`, 100/10 min) → `hpp` → `express-session` (reuses Mongoose's `clientPromise` outside `test`) → `lusca.csrf()` (non-`development`).
-4. API routes under `/api/v1/...` run `requireDb` (skips `test`, unset `MONGO_URI`, already connected, and `/api/v1/auth/csrf-token`), then enter the matched router.
-5. Per route: rate limiter (auth routes) → `protect` (`jose` HS256 JWT + `tokenVersion` check) → `authorize(...roles)` → `validate(zodSchema)` → `advancedResults(model, populate, { allowedSortFields })` → controller.
-6. Controllers invoke Mongoose models (with `{ returnDocument: "after" }`) and `asyncHandler` forwards rejections to `middleware/error.js`.
-7. Unmatched routes return JSON `404` `{ success: false, error: "Route not found" }`; `middleware/error.js` returns `{ success: false, error, source? }` (omitting `stack` from HTTP responses).
+1. `index.js` re-exports `src/app.js` (and `src/server.js` binds `PORT` for standalone Node). `src/config/env.js` loads `.env` (`dotenv.config({ quiet: true })`), enforces production secrets, and `src/app.js` sets `trust proxy: 1` with `helmet` 9 → `compression` → `cors` allowlist.
+2. Static pre-compressed docs (`GET /`, `/docs-assets/*` via `src/web/home/homeAssets.js`) and operational probes (`GET /health`, `GET /ready`) respond fast without opening sessions or hitting MongoDB.
+3. API traffic runs: `express.json({ limit: "100kb" })` → `cookie-parser` → `requestLogger` (sets `X-Request-Id`, skips `test`) → lazy `morgan("short")` (`development` only) → bounded `fileUpload` (`413` over limit) → in-place `mongoSanitize` → `globalLimiter` (`src/shared/middleware/rateLimiter.js`, 100/10 min) → `hpp` → `express-session` (reuses Mongoose's `clientPromise` outside `test`) → `lusca.csrf()` (non-`development`).
+4. API routes under `/api/v1/...` run `requireDb` (skips `test`, unset `MONGO_URI`, already connected, and `/api/v1/auth/csrf-token`), then enter the matched module router under `src/modules/<domain>/`.
+5. Per route: rate limiter (auth routes) → `protect` (`jose` HS256 JWT + `tokenVersion` check) → `authorize(...roles)` → `validate(zodSchema)` → `advancedResults(model, populate, { allowedSortFields })` → controller (`StatusCodes.*` from `http-status-codes`).
+6. Controllers invoke Mongoose models (with `{ returnDocument: "after" }`) and `asyncHandler` forwards rejections to `src/shared/middleware/error.js`.
+7. Unmatched routes return JSON `404` `{ success: false, error: "Route not found" }`; `error.js` returns `{ success: false, error, source? }` (omitting `stack` from HTTP responses).
 
 `lusca.csrf()` is enabled whenever `NODE_ENV !== "development"`, so every `POST` / `PUT` / `DELETE` needs the token from `GET /api/v1/auth/csrf-token` together with its session cookie.
 
@@ -156,16 +164,16 @@ docs/                    Guides, ARCHITECTURE/DEPENDENCIES/SCHEMA/FLOW/SYSTEM_DE
 npm test
 ```
 
-- **81 test files / 267 tests**, all passing on **Vitest 5.1.2** (`27.06s`, `0` failed, zero `ERR_ERL_*` / `WRN_ERL_*` / `[dotenv@` / `new` option warnings).
+- **82 test files / 273 tests**, all passing on **Vitest 5.1.2** (`26.16s`, `0` failed).
 - `vitest.config.mjs` splits tests into two projects:
-  - **`unit`** (73 files, including `utils/csrf/verify_csrf.test.js`): runs in parallel (`maxWorkers: 4`, no DB startup).
-  - **`integration`** (8 DB suites): runs serially with `tests/globalSetup.mjs` (uses `MONGO_URI_TEST` when explicitly set, such as GitHub Actions `services: mongo:8`, otherwise starts `mongodb-memory-server` automatically).
+  - **`unit`** (74 files in `tests/unit/`): runs in parallel (`maxWorkers: 4`, no DB startup).
+  - **`integration`** (8 DB suites in `tests/integration/`): runs serially with `tests/globalSetup.mjs` (uses `MONGO_URI_TEST` when explicitly set, such as GitHub Actions `services: mongo:8`, otherwise starts `mongodb-memory-server` automatically).
 - `tests/helpers/cjsMock.js` cleanly mocks CommonJS modules under Vitest 5.
 
 ## CI & Vercel Deployment
 
-- **GitHub Actions (`.github/workflows/ci.yml`)**: runs on pushes and pull requests to `main`, `SOURAV`, and `v2` across Node `22.x` and `24.x` with a `mongo:8` service container (`npm ci` → Prettier check on `index.js db/ middleware/ routes/ controllers/ models/ utils/ seeder.js scripts/ tests/` → `npm audit --omit=dev --audit-level=high` → `npm test`). Pushes to `main` also run a gated Vercel production deploy job (skips cleanly when Vercel secrets are unset).
-- **Vercel (`vercel.json`)**: uses explicit v2 `builds` (`@vercel/node` targeting `./index.js`) and `routes` forwarding `/(.*)` to `/` so `index.js` executes as a serverless function instead of being served as a static file. Set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET` (>= 32 chars), `SESSION_SECRET` (>= 32 chars), `CORS_ORIGIN`, `APP_URL`, geocoder, and SMTP env vars. See **[Setup and Configuration](docs/SETUP_AND_CONFIGURATION.md#9-deployment-configuration-vercel)** for the full checklist.
+- **GitHub Actions (`.github/workflows/ci.yml`)**: runs on pushes and pull requests to `main`, `SOURAV`, and `v2` across Node `22.x` and `24.x` with a `mongo:8` service container (`npm ci` → Prettier check on `index.js src/ scripts/ tests/` → `npm audit --omit=dev --audit-level=high` → `npm test`). Pushes to `main` also run a gated Vercel production deploy job (skips cleanly when Vercel secrets are unset).
+- **Vercel (`vercel.json`)**: uses explicit v2 `builds` (`@vercel/node` targeting `./index.js` with `includeFiles: "src/web/home/**"`) and `routes` forwarding `/(.*)` to `/` so `index.js` executes as a serverless function instead of being served as a static file. Set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET` (>= 32 chars), `SESSION_SECRET` (>= 32 chars), `CORS_ORIGIN`, `APP_URL`, geocoder, and SMTP env vars. See **[Setup and Configuration](docs/SETUP_AND_CONFIGURATION.md#9-deployment-configuration-vercel)** for the full checklist.
 
 ## Security
 
@@ -174,7 +182,7 @@ npm test
 - Production startup fails fast if `MONGO_URI`, `JWT_SECRET`, or `SESSION_SECRET` are missing, and logs a warning if secrets are shorter than 32 characters.
 - Role-based authorization (`user`, `publisher`, `admin`) and resource ownership checks returning `403` Forbidden; atomic `publisherLock` preventing concurrent duplicate publisher bootcamps.
 - Zod 4 validation on `params`, `body`, and `query` (including `http:`/`https:` URL check, `scholarshipsAvailable`, `radiusParamsSchema`, and 40-hex `resetTokenParamsSchema`).
-- All rate limiting centralized in `middleware/rateLimiter.js` (`createRateLimiter`, `globalLimiter` 100/10 min, login 10/10 min, register 10/10 min, forgot-password 5/15 min, reset 10/15 min) under `trust proxy: 1` with standard `RateLimit-*` headers.
+- All rate limiting centralized in `src/shared/middleware/rateLimiter.js` (`createRateLimiter`, `globalLimiter` 100/10 min, login 10/10 min, register 10/10 min, forgot-password 5/15 min, reset 10/15 min) under `trust proxy: 1` with standard `RateLimit-*` headers.
 - `helmet` 9, configurable `CORS_ORIGIN` allowlist, `hpp`, in-place `express-mongo-sanitize`, `lusca` CSRF, structured `requestLogger` (`X-Request-Id` + redaction of `authorization`, `cookie`, `set-cookie`, `x-csrf-token`, `x-api-key`, passwords, and tokens).
 - Photo upload enforces MIME allowlist (rejects `image/svg+xml`), extension allowlist, **magic-byte validation** (JPEG/PNG/GIF/WebP), bounded size (`413` via `express-fileupload`), `path.resolve` confinement, auto-created `./public/uploads`, and automatic cleanup of replaced/deleted photos.
 - `npm audit` reports **0 vulnerabilities** across both production and dev dependencies.
@@ -188,28 +196,30 @@ flowchart TD
   end
 
   subgraph Edge["Bootstrap & Middleware"]
-    Index["index.js (helmet, compression, cors, /health, /ready)"]
-    RL["rateLimiter.js (global + auth limiters)"]
-    RLReq["requestLogger.js (X-Request-Id + redaction)"]
-    AuthMW["auth.js (jose HS256 + tokenVersion)"]
-    Val["validate.js (Zod 4)"]
-    AR["advancedResults.js (sort allowlist, lean, O(1) count)"]
-    Err["error.js (JSON envelope, no stack)"]
+    Index["index.js → src/app.js (helmet, compression, cors, /health, /ready)"]
+    Home["src/web/home/ (pre-compressed docs & playground)"]
+    RL["src/shared/middleware/rateLimiter.js"]
+    RLReq["src/shared/middleware/requestLogger.js"]
+    AuthMW["src/shared/middleware/auth.js (jose HS256 + tokenVersion)"]
+    Val["src/shared/middleware/validate.js (Zod 4)"]
+    AR["src/shared/middleware/advancedResults.js"]
+    Err["src/shared/middleware/error.js (StatusCodes)"]
   end
 
-  subgraph App["Routes & Controllers"]
-    Routes["routes/ (auth, bootcamps, courses, reviews, users)"]
-    Ctrls["controllers/ (named barrel + pickAllowedFields)"]
+  subgraph App["Feature Modules (src/modules/)"]
+    Routes["*.routes.js (auth, bootcamps, courses, reviews, users, health)"]
+    Ctrls["*.controller.js (StatusCodes + pickAllowedFields)"]
   end
 
-  subgraph Data["Data & Integrations"]
-    DB[("db/db.js (cached pool shared with MongoStore)")]
-    Models[("Mongoose Models (Bootcamp, Course, Review, User)")]
-    Geo["utils/geocoder.js (LRU/TTL cache + retry + timeout)"]
-    Mail["utils/sendMail.js (pooled SMTP)"]
+  subgraph Data["Infrastructure & Data"]
+    DB[("src/infrastructure/db/ (cached pool + MongoStore)")]
+    Models[("src/modules/*/*.model.js (via models.js)")]
+    Geo["src/infrastructure/geocoder/ (LRU/TTL cache)"]
+    Mail["src/infrastructure/mail/ (pooled SMTP)"]
   end
 
-  Req --> Index --> RLReq --> RL --> Routes
+  Req --> Index --> Home
+  Index --> RLReq --> RL --> Routes
   Routes --> AuthMW --> Val --> AR --> Ctrls
   Ctrls --> Models --> DB
   Ctrls --> Geo

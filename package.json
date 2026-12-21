@@ -8,15 +8,15 @@
     "npm": ">=10.2.4"
   },
   "scripts": {
-    "start": "node index.js",
-    "dev": "node --watch --inspect index.js",
+    "start": "node src/server.js",
+    "dev": "node --watch --inspect src/server.js",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "seed": "node seeder.js -i",
-    "seed:destroy": "node seeder.js -d",
-    "seed:test": "node seeder.js -i --test",
-    "seed:test:destroy": "node seeder.js -d --test"
+    "seed": "node scripts/seeder.js -i",
+    "seed:destroy": "node scripts/seeder.js -d",
+    "seed:test": "node scripts/seeder.js -i --test",
+    "seed:test:destroy": "node scripts/seeder.js -d --test"
   },
   "keywords": [],
   "author": "SOURAV ROY",
